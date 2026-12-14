@@ -34,8 +34,8 @@ impl<'a> CombatLogEntry<'a> {
     /// Parses the line into an event.
     ///
     /// `event_white_list` empty parses every event; otherwise only lines whose event data starts
-    /// with one of its non-empty entries are parsed, and the others return `Ok(None)` with only
-    /// the timestamp parsed. `combat_log_version` `None` parses with
+    /// with one of its non-empty entries are parsed. A line the white list excludes only gets its
+    /// timestamp parsed and returns the event an earlier call parsed, if any, else `Ok(None)`. `combat_log_version` `None` parses with
     /// [`CombatLogVersion::latest_retail`]. A known stray line without a timestamp is `Ok(None)`.
     pub fn parse_event(
         &mut self,

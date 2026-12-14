@@ -114,3 +114,23 @@ fn parse_bracketed_string_given_an_unclosed_nested_bracket_drops_its_last_byte()
     // Assert
     assert_eq!(result, vec![l(vec![Int(1)])]);
 }
+
+#[test]
+fn parse_bracketed_string_given_a_quoted_delimiter_inside_a_nested_list_ends_the_list_there() {
+    let cases = [
+        (
+            "quoted bracket",
+            r#"[["]",1]]"#,
+            vec![l(vec![Str("")]), Str(",1]")],
+        ),
+        (
+            "quoted parenthesis",
+            r#"[("a)",1),2]"#,
+            vec![l(vec![Str("a")]), Str(",1),2")],
+        ),
+    ];
+
+    for (name, input, expected) in cases {
+        assert_eq!(parse_bracketed_string(input), expected, "{name}");
+    }
+}

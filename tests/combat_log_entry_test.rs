@@ -170,3 +170,26 @@ fn parse_event_given_no_combat_log_version_parses_with_the_latest_retail_version
     // Assert
     assert_eq!(result, Some(CombatLogVersion::latest_retail()));
 }
+
+#[test]
+fn parse_event_given_a_white_list_excluding_an_already_parsed_event_returns_the_earlier_event() {
+    // Arrange
+    let mut combat_log_entry =
+        CombatLogEntry::new(r#"3/25/2026 10:36:28.9051  ZONE_CHANGE,2526,"Algeth'ar Academy",23"#);
+    combat_log_entry.parse_event(&[], None).unwrap();
+
+    // Act
+    let result = combat_log_entry
+        .parse_event(&["ENCOUNTER_START"], None)
+        .unwrap()
+        .map(|event| event.class_name());
+
+    // Assert
+    assert_eq!(result, Some("ZoneChange"));
+    assert_eq!(
+        combat_log_entry
+            .parsed_event()
+            .map(|event| event.class_name()),
+        Some("ZoneChange")
+    );
+}
