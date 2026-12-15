@@ -13,3 +13,16 @@ publish = false
 
 [dependencies]
 thiserror = "2"
+
+[features]
+# The `wow-combat-log` dump/bench binary.
+cli = []
+
+[[bin]]
+name = "wow-combat-log"
+required-features = ["cli"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

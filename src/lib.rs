@@ -3,6 +3,7 @@
 //! A Rust port of [wow-combat-log-php](https://github.com/Wotuu/wow-combat-log-php).
 
 pub mod advanced;
+pub mod dump;
 pub mod entry;
 pub mod error;
 pub mod event;
