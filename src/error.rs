@@ -46,6 +46,24 @@ pub enum Error {
     #[error("Unable to find suffix for {0}!")]
     UnknownSuffix(String),
 
+    /// An event, or a part of one, got fewer or more parameters than its PHP class accepts.
+    #[error("Invalid parameter count for {class} - wanted {}, got {count}", wanted(*.minimum, *.maximum))]
+    InvalidParameterCount {
+        /// The fully qualified PHP class name.
+        class: &'static str,
+        /// The fewest parameters accepted; only set when `count` is below it, as PHP's message
+        /// names the range then and only the maximum otherwise.
+        minimum: Option<usize>,
+        /// The most parameters accepted.
+        maximum: usize,
+        /// The parameters it got.
+        count: usize,
+    },
+
+    /// A `_MISSED` suffix whose miss type parses to no GUID.
+    #[error("Unknown miss type {0}")]
+    UnknownMissType(String),
+
     /// A value could not be assigned to a typed field, e.g. a creature GUID part that is not an
     /// integer.
     #[error("{0}")]
@@ -61,9 +79,18 @@ impl Error {
             | Error::UnbalancedQuotes(_)
             | Error::UnbalancedBrackets(_)
             | Error::UnbalancedParenthesis(_)
-            | Error::NoFormatForVersion { .. } => "InvalidArgumentException",
+            | Error::NoFormatForVersion { .. }
+            | Error::InvalidParameterCount { .. }
+            | Error::UnknownMissType(_) => "InvalidArgumentException",
             Error::UnknownPrefix(_) | Error::UnknownSuffix(_) => "Exception",
             Error::Type(_) => "TypeError",
         }
+    }
+}
+
+fn wanted(minimum: Option<usize>, maximum: usize) -> String {
+    match minimum {
+        Some(minimum) => format!("{minimum}-{maximum}"),
+        None => maximum.to_string(),
     }
 }
