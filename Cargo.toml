@@ -12,3 +12,4 @@ categories = ["parser-implementations", "games"]
 publish = false
 
 [dependencies]
+thiserror = "2"
