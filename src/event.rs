@@ -1,8 +1,9 @@
 //! The events a line parses into, and the prefix/suffix lookup of combat event names.
 //!
-//! The payloads are placeholders that keep the raw parameters; the typed fields of each event
-//! follow in the ports of the prefix/suffix combat events and the special events.
+//! The special events' payloads are placeholders that keep the raw parameters; their typed fields
+//! follow in the port of the special events.
 
+use crate::advanced::AdvancedData;
 use crate::error::Error;
 use crate::format::{
     AdvancedDataFormat, AuraAppliedFormat, AuraRemovedFormat, CombatantInfoFormat, DamageFormat,
@@ -11,6 +12,9 @@ use crate::format::{
     EnergizeFormat, EnvironmentalDamageFormat, Format, MissedFormat, SpellAbsorbedFormat,
     SpellAbsorbedSupportFormat,
 };
+use crate::generic_data::GenericData;
+use crate::prefix::PrefixData;
+use crate::suffix::SuffixData;
 use crate::timestamp::Timestamp;
 
 /// What every event has.
@@ -72,29 +76,29 @@ pub struct VersionedSpecialEvent<'a, F> {
 }
 
 /// A prefix/suffix combat event, such as `SPELL_DAMAGE`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CombatLogEvent<'a> {
     pub base: BaseEvent<'a>,
-    pub prefix: Prefix,
-    pub suffix: Suffix,
-    /// The parameters after the event name.
-    pub parameters: Vec<&'a str>,
+    pub generic_data: GenericData<'a>,
+    pub prefix: PrefixData<'a>,
+    pub suffix: SuffixData<'a>,
 }
 
 /// A prefix/suffix combat event written with advanced combat logging on: more than 23
 /// parameters.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AdvancedCombatLogEvent<'a> {
     pub base: BaseEvent<'a>,
-    pub prefix: Prefix,
-    pub advanced_data: AdvancedDataFormat,
-    pub suffix: Suffix,
-    /// The parameters after the event name.
-    pub parameters: Vec<&'a str>,
+    pub generic_data: GenericData<'a>,
+    pub prefix: PrefixData<'a>,
+    pub advanced_data: AdvancedData<'a>,
+    pub suffix: SuffixData<'a>,
 }
 
 /// A parsed line. One variant per PHP event class, named alike.
-#[derive(Debug, Clone, PartialEq, Eq)]
+// Boxing the large variants would allocate for every combat event line.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Event<'a> {
     CombatLogVersion(SpecialEvent<'a>),
     ZoneChange(SpecialEvent<'a>),
@@ -207,30 +211,59 @@ impl<'a> Event<'a> {
     }
 
     /// A prefix/suffix combat event; advanced when it has more than 23 parameters.
+    ///
+    /// The generic data, prefix, advanced data and suffix each take their share of the parameters
+    /// in that order, and each is resolved and validated before the next one is looked up, as in
+    /// `CombatLogEvent::setParameters()`.
     fn create_combat(base: BaseEvent<'a>, parameters: Vec<&'a str>) -> Result<Self, Error> {
         let version = base.combat_log_version;
-        let prefix = Prefix::from_event_name(base.event_name)?;
+        let slice = |offset: usize, length: Option<usize>| {
+            let start = offset.min(parameters.len());
+            let end = length.map_or(parameters.len(), |length| {
+                (start + length).min(parameters.len())
+            });
+            &parameters[start..end]
+        };
+
+        let generic_data =
+            GenericData::from_parameters(slice(0, Some(GenericData::PARAMETER_COUNT)))?;
+        let prefix_kind = Prefix::from_event_name(base.event_name)?;
+        let prefix_count = PrefixData::parameter_count(prefix_kind);
+        let prefix = PrefixData::from_parameters(
+            prefix_kind,
+            slice(GenericData::PARAMETER_COUNT, Some(prefix_count)),
+        )?;
+        let offset = GenericData::PARAMETER_COUNT + prefix_count;
 
         if parameters.len() > 23 {
-            let advanced_data = AdvancedDataFormat::resolve(version)?;
-            let suffix = Suffix::from_event_name(version, base.event_name)?;
+            let format = AdvancedDataFormat::resolve(version)?;
+            let advanced_count = AdvancedData::parameter_count(format);
+            let advanced_data =
+                AdvancedData::from_parameters(format, slice(offset, Some(advanced_count)))?;
+            let suffix = SuffixData::from_parameters(
+                Suffix::from_event_name(version, base.event_name)?,
+                slice(offset + advanced_count, None),
+            )?;
 
             return Ok(Event::AdvancedCombatLogEvent(AdvancedCombatLogEvent {
                 base,
+                generic_data,
                 prefix,
                 advanced_data,
                 suffix,
-                parameters,
             }));
         }
 
-        let suffix = Suffix::from_event_name(version, base.event_name)?;
+        let suffix = SuffixData::from_parameters(
+            Suffix::from_event_name(version, base.event_name)?,
+            slice(offset, None),
+        )?;
 
         Ok(Event::CombatLogEvent(CombatLogEvent {
             base,
+            generic_data,
             prefix,
             suffix,
-            parameters,
         }))
     }
 
@@ -331,12 +364,47 @@ impl Prefix {
         ("SPELL", Prefix::Spell),
     ];
 
+    /// Every prefix name, in lookup order.
+    pub const ALL_NAMES: [&'static str; 6] = [
+        Self::BY_NAME[0].0,
+        Self::BY_NAME[1].0,
+        Self::BY_NAME[2].0,
+        Self::BY_NAME[3].0,
+        Self::BY_NAME[4].0,
+        Self::BY_NAME[5].0,
+    ];
+
     pub fn from_event_name(event_name: &str) -> Result<Self, Error> {
         Self::BY_NAME
             .iter()
             .find(|(prefix, _)| event_name.starts_with(prefix))
             .map(|&(_, prefix)| prefix)
             .ok_or_else(|| Error::UnknownPrefix(event_name.to_string()))
+    }
+
+    /// The fully qualified name of PHP's `Range` prefix, which declares the spell fields.
+    pub const RANGE_CLASS: &'static str = "Wotuu\\WowCombatLog\\CombatEvents\\Prefixes\\Range";
+
+    /// The fully qualified PHP class name.
+    pub fn php_class(self) -> &'static str {
+        match self {
+            Prefix::SwingDamageLandedSupport => {
+                "Wotuu\\WowCombatLog\\CombatEvents\\Prefixes\\SwingDamageLandedSupport"
+            }
+            Prefix::Swing => "Wotuu\\WowCombatLog\\CombatEvents\\Prefixes\\Swing",
+            Prefix::Range => Self::RANGE_CLASS,
+            Prefix::SpellPeriodic => "Wotuu\\WowCombatLog\\CombatEvents\\Prefixes\\SpellPeriodic",
+            Prefix::SpellBuilding => "Wotuu\\WowCombatLog\\CombatEvents\\Prefixes\\SpellBuilding",
+            Prefix::Spell => "Wotuu\\WowCombatLog\\CombatEvents\\Prefixes\\Spell",
+        }
+    }
+
+    /// Whether the PHP prefix class is a `Spell`.
+    pub fn is_spell(self) -> bool {
+        matches!(
+            self,
+            Prefix::Spell | Prefix::SpellPeriodic | Prefix::SpellBuilding
+        )
     }
 
     /// The short PHP class name.

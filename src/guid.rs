@@ -2,6 +2,7 @@
 //! GUID's place in some events.
 
 use crate::error::Error;
+use crate::php::numeric_string_to_int;
 
 const NIL_GUID: &str = "0000000000000000";
 
@@ -279,68 +280,5 @@ fn type_error(given: &str, property: &str, expected: &str) -> Error {
 fn int_property(part: Option<&str>, property: &str) -> Result<i64, Error> {
     let part = part.ok_or_else(|| type_error("null", property, "int"))?;
 
-    php_numeric_string_to_int(part).ok_or_else(|| type_error("string", property, "int"))
-}
-
-/// What PHP makes of a string assigned to an `int` property outside strict mode: a numeric string
-/// (surrounding whitespace allowed) becomes an integer, a float string is truncated if it fits in
-/// an `i64`, and anything else is a `TypeError` (`None`).
-pub(crate) fn php_numeric_string_to_int(value: &str) -> Option<i64> {
-    let is_whitespace = |c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0B' | '\x0C');
-    let value = value
-        .trim_start_matches(is_whitespace)
-        .trim_end_matches(is_whitespace);
-    let bytes = value.as_bytes();
-    let digits_from = |mut index: usize| {
-        while index < bytes.len() && bytes[index].is_ascii_digit() {
-            index += 1;
-        }
-        index
-    };
-
-    let mut index = 0;
-    if matches!(bytes.first(), Some(b'+' | b'-')) {
-        index += 1;
-    }
-    let integer_end = digits_from(index);
-    let mut digit_count = integer_end - index;
-    index = integer_end;
-    let mut is_float = false;
-    if bytes.get(index) == Some(&b'.') {
-        is_float = true;
-        let fraction_end = digits_from(index + 1);
-        digit_count += fraction_end - index - 1;
-        index = fraction_end;
-    }
-    if digit_count == 0 {
-        return None;
-    }
-    if matches!(bytes.get(index), Some(b'e' | b'E')) {
-        let mut exponent_start = index + 1;
-        if matches!(bytes.get(exponent_start), Some(b'+' | b'-')) {
-            exponent_start += 1;
-        }
-        let exponent_end = digits_from(exponent_start);
-        if exponent_end > exponent_start {
-            is_float = true;
-            index = exponent_end;
-        }
-    }
-    if index != bytes.len() {
-        return None;
-    }
-
-    if !is_float && let Ok(integer) = value.parse::<i64>() {
-        return Some(integer);
-    }
-
-    let float: f64 = value.parse().ok()?;
-    if float.is_nan()
-        || float >= 9_223_372_036_854_775_808.0
-        || float < -9_223_372_036_854_775_808.0
-    {
-        return None;
-    }
-
-    Some(float as i64)
+    numeric_string_to_int(part).ok_or_else(|| type_error("string", property, "int"))
 }

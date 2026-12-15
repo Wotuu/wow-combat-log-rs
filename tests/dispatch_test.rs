@@ -2,6 +2,9 @@ use wow_combat_log::event::SPECIAL_EVENT_ALL;
 use wow_combat_log::format::{DamageFormat, MissedFormat};
 use wow_combat_log::{CombatLogEntry, CombatLogVersion, Error, Event, Prefix, Suffix};
 
+/// Synthetic generic data: source and destination GUID, name, flags and raid flags.
+const GENERIC_DATA: &str = "Player-1084-0A4BFB68,\"Source\",0x512,0x0,Creature-0-4242-1841-14566-130909-00006285EA,\"Dest\",0xa48,0x0";
+
 fn parse(line: &str, combat_log_version: i64) -> Result<Option<Event<'_>>, Error> {
     let mut entry = CombatLogEntry::new(line);
     entry.parse_event(&[], Some(combat_log_version))?;
@@ -82,31 +85,34 @@ fn parse_event_given_a_versioned_special_event_resolves_its_format_by_version() 
 #[test]
 fn parse_event_given_a_combat_event_dispatches_to_its_prefix_and_suffix() {
     // Act
-    let event = parse(
-        "3/25/2026 10:36:28.9051  SPELL_PERIODIC_DAMAGE,a,b,c",
-        CombatLogVersion::RETAIL_10_1_0,
-    )
-    .unwrap()
-    .unwrap();
+    let line = format!(
+        "3/25/2026 10:36:28.9051  SPELL_PERIODIC_DAMAGE,{GENERIC_DATA},589,\"Shadow Word: Pain\",0x20,100,90,-1,32,nil,nil,nil,nil,nil,nil"
+    );
+
+    let event = parse(&line, CombatLogVersion::RETAIL_10_1_0)
+        .unwrap()
+        .unwrap();
 
     // Assert
     let Event::CombatLogEvent(event) = event else {
         panic!("{event:?}");
     };
-    assert_eq!(event.prefix, Prefix::SpellPeriodic);
-    assert_eq!(event.suffix, Suffix::Damage(DamageFormat::V20));
-    assert_eq!(event.parameters, vec!["a", "b", "c"]);
+    assert_eq!(event.prefix.kind(), Prefix::SpellPeriodic);
+    assert_eq!(event.suffix.kind(), Suffix::Damage(DamageFormat::V20));
+    assert_eq!(event.generic_data.dest_name(), "Dest");
+    assert_eq!(event.prefix.range().unwrap().spell_id(), 589);
+    assert_eq!(event.suffix.damage().unwrap().amount, 100);
 }
 
 #[test]
 fn parse_event_given_more_than_23_parameters_dispatches_to_an_advanced_combat_event() {
     // Arrange
-    let parameters = vec!["0"; 24].join(",");
-    let advanced = format!("3/25/2026 10:36:28.9051  SWING_MISSED,{parameters}");
-    let not_advanced = format!(
-        "3/25/2026 10:36:28.9051  SWING_MISSED,{}",
-        vec!["0"; 23].join(",")
+    let advanced_data = vec!["0"; 19].join(",");
+    let advanced = format!(
+        "3/25/2026 10:36:28.9051  SWING_MISSED,{GENERIC_DATA},{advanced_data},ABSORB,nil,100,200"
     );
+    let not_advanced =
+        format!("3/25/2026 10:36:28.9051  SWING_MISSED,{GENERIC_DATA},ABSORB,nil,100,200");
 
     // Act
     let advanced = parse(&advanced, CombatLogVersion::RETAIL_11_0_5)
@@ -120,8 +126,8 @@ fn parse_event_given_more_than_23_parameters_dispatches_to_an_advanced_combat_ev
     let Event::AdvancedCombatLogEvent(advanced) = advanced else {
         panic!("{advanced:?}");
     };
-    assert_eq!(advanced.prefix, Prefix::Swing);
-    assert_eq!(advanced.suffix, Suffix::Missed(MissedFormat::V22));
+    assert_eq!(advanced.prefix.kind(), Prefix::Swing);
+    assert_eq!(advanced.suffix.kind(), Suffix::Missed(MissedFormat::V22));
     assert_eq!(not_advanced.class_name(), "CombatLogEvent");
 }
 
@@ -146,16 +152,11 @@ fn parse_event_given_overlapping_prefixes_and_suffixes_picks_the_longest() {
     ];
 
     for (event_name, expected_prefix, expected_suffix) in cases {
-        let line = format!("3/25/2026 10:36:28.9051  {event_name},1");
+        let prefix = Prefix::from_event_name(event_name).unwrap();
+        let suffix = Suffix::from_event_name(CombatLogVersion::RETAIL_12_1_0, event_name).unwrap();
 
-        let Some(Event::CombatLogEvent(event)) =
-            parse(&line, CombatLogVersion::RETAIL_12_1_0).unwrap()
-        else {
-            panic!("{event_name}");
-        };
-
-        assert_eq!(event.prefix, expected_prefix, "{event_name}");
-        assert_eq!(event.suffix.class_name(), expected_suffix, "{event_name}");
+        assert_eq!(prefix, expected_prefix, "{event_name}");
+        assert_eq!(suffix.class_name(), expected_suffix, "{event_name}");
     }
 }
 
@@ -175,7 +176,7 @@ fn parse_event_given_an_unknown_event_name_throws_exception() {
     ];
 
     for (name, event_name, expected_error) in cases {
-        let line = format!("3/25/2026 10:36:28.9051  {event_name},1");
+        let line = format!("3/25/2026 10:36:28.9051  {event_name},{GENERIC_DATA},1,\"Spell\",0x1");
 
         let error = parse(&line, CombatLogVersion::RETAIL_12_1_0).unwrap_err();
 
@@ -187,8 +188,11 @@ fn parse_event_given_an_unknown_event_name_throws_exception() {
 #[test]
 fn parse_event_given_a_version_older_than_its_lineage_supports_throws_for_a_versioned_event() {
     let cases = [
-        ("special event", "ENCOUNTER_END,1"),
-        ("suffix", "SPELL_MISSED,1"),
+        ("special event", "ENCOUNTER_END,1".to_string()),
+        (
+            "suffix",
+            format!("SPELL_MISSED,{GENERIC_DATA},1,\"Spell\",0x1,ABSORB,nil"),
+        ),
     ];
 
     for (name, event_data) in cases {
@@ -201,4 +205,38 @@ fn parse_event_given_a_version_older_than_its_lineage_supports_throws_for_a_vers
             "{name}: {error:?}"
         );
     }
+}
+
+#[test]
+fn parse_event_given_fewer_than_eight_parameters_throws_for_the_generic_data_before_the_prefix_lookup()
+ {
+    // Act
+    let error = parse(
+        "3/25/2026 10:36:28.9051  FOO_DAMAGE,1",
+        CombatLogVersion::RETAIL_12_1_0,
+    )
+    .unwrap_err();
+
+    // Assert
+    assert_eq!(
+        error.to_string(),
+        "Invalid parameter count for Wotuu\\WowCombatLog\\CombatEvents\\GenericData\\Versions\\All\\GenericDataAll - wanted 8-8, got 1"
+    );
+    assert_eq!(error.php_class(), "InvalidArgumentException");
+}
+
+#[test]
+fn parse_event_given_too_many_suffix_parameters_throws_with_the_suffix_class_and_its_maximum() {
+    // Arrange
+    let line =
+        format!("3/25/2026 10:36:28.9051  SPELL_CAST_SUCCESS,{GENERIC_DATA},1,\"Spell\",0x1,extra");
+
+    // Act
+    let error = parse(&line, CombatLogVersion::RETAIL_12_1_0).unwrap_err();
+
+    // Assert
+    assert_eq!(
+        error.to_string(),
+        "Invalid parameter count for Wotuu\\WowCombatLog\\CombatEvents\\Suffixes\\CastSuccess - wanted 0, got 1"
+    );
 }
