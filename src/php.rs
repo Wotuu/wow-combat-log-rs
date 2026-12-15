@@ -3,18 +3,68 @@
 
 use crate::error::Error;
 
-/// A number PHP read from a string.
+/// A number PHP read from a string, or the result of PHP arithmetic on numbers.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Number {
+pub(crate) enum Number {
     Int(i64),
     Float(f64),
 }
 
 impl Number {
-    fn as_float(self) -> f64 {
+    pub(crate) fn as_float(self) -> f64 {
         match self {
             Number::Int(integer) => integer as f64,
             Number::Float(float) => float,
+        }
+    }
+
+    /// PHP's `+`: an integer overflow continues as a float.
+    pub(crate) fn add(self, other: Number) -> Number {
+        match (self, other) {
+            (Number::Int(left), Number::Int(right)) => left
+                .checked_add(right)
+                .map_or(Number::Float(left as f64 + right as f64), Number::Int),
+            _ => Number::Float(self.as_float() + other.as_float()),
+        }
+    }
+
+    /// PHP's `*` by an integer: an integer overflow continues as a float.
+    pub(crate) fn multiply(self, factor: i64) -> Number {
+        match self {
+            Number::Int(integer) => integer
+                .checked_mul(factor)
+                .map_or(Number::Float(integer as f64 * factor as f64), Number::Int),
+            Number::Float(float) => Number::Float(float * factor as f64),
+        }
+    }
+
+    /// PHP's `/`: an integer when both are integers and the division is exact.
+    pub(crate) fn divide(self, divisor: i64) -> Result<Number, Error> {
+        if divisor == 0 {
+            return Err(Error::DivisionByZero);
+        }
+
+        Ok(match self {
+            Number::Int(integer) if integer.checked_rem(divisor) == Some(0) => {
+                Number::Int(integer / divisor)
+            }
+            _ => Number::Float(self.as_float() / divisor as f64),
+        })
+    }
+
+    /// The `int` a function declared to return `int` returns for this number, or `None` where PHP
+    /// throws a `TypeError`: a float that is not finite or outside the `i64` range.
+    pub(crate) fn to_int_return(self) -> Option<i64> {
+        match self {
+            Number::Int(integer) => Some(integer),
+            Number::Float(float)
+                if float.is_finite()
+                    && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0)
+                        .contains(&float) =>
+            {
+                Some(float as i64)
+            }
+            Number::Float(_) => None,
         }
     }
 }
@@ -110,6 +160,16 @@ pub(crate) fn int_cast(value: &str) -> i64 {
         Some((Number::Float(float), _)) if float.is_finite() => float as i64,
         _ => 0,
     }
+}
+
+/// PHP's `(float)` cast of a string: the leading number, or `0.0`.
+pub(crate) fn float_cast(value: &str) -> f64 {
+    leading_number(value).map_or(0.0, |(number, _)| number.as_float())
+}
+
+/// What `array_sum()` adds for a string: its leading number, or `0`.
+pub(crate) fn array_sum_number(value: &str) -> Number {
+    leading_number(value).map_or(Number::Int(0), |(number, _)| number)
 }
 
 /// PHP's `(bool)` cast of a string.

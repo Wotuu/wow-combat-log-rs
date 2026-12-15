@@ -1,19 +1,20 @@
 //! The events a line parses into, and the prefix/suffix lookup of combat event names.
-//!
-//! The special events' payloads are placeholders that keep the raw parameters; their typed fields
-//! follow in the port of the special events.
 
 use crate::advanced::AdvancedData;
 use crate::error::Error;
 use crate::format::{
-    AdvancedDataFormat, AuraAppliedFormat, AuraRemovedFormat, CombatantInfoFormat, DamageFormat,
-    DamageLandedFormat, DamageLandedSupportFormat, DamageShieldFormat, DamageShieldMissedFormat,
-    DamageSplitFormat, DamageSupportFormat, EncounterEndFormat, EncounterStartFormat,
-    EnergizeFormat, EnvironmentalDamageFormat, Format, MissedFormat, SpellAbsorbedFormat,
-    SpellAbsorbedSupportFormat,
+    AdvancedDataFormat, AuraAppliedFormat, AuraRemovedFormat, DamageFormat, DamageLandedFormat,
+    DamageLandedSupportFormat, DamageShieldFormat, DamageShieldMissedFormat, DamageSplitFormat,
+    DamageSupportFormat, EnergizeFormat, EnvironmentalDamageFormat, Format, MissedFormat,
+    SpellAbsorbedFormat, SpellAbsorbedSupportFormat,
 };
 use crate::generic_data::GenericData;
 use crate::prefix::PrefixData;
+use crate::special::{
+    self, ChallengeModeEnd, ChallengeModeStart, CombatantInfo, Emote, Enchant, EncounterEnd,
+    EncounterStart, MapChange, RioLogVersion, SpellResurrect, Stagger, UnitDied, UnitDissipates,
+    Unparsed, WorldMarkerPlaced, WorldMarkerRemoved, ZoneChange,
+};
 use crate::suffix::SuffixData;
 use crate::timestamp::Timestamp;
 
@@ -58,21 +59,12 @@ impl<'a> BaseEvent<'a> {
     }
 }
 
-/// A special event: one that is not a prefix/suffix pair.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpecialEvent<'a> {
+/// A special event: one that is not a prefix/suffix pair. `D` is its typed data, see
+/// [`crate::special`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpecialEvent<'a, D> {
     pub base: BaseEvent<'a>,
-    /// The parameters after the event name.
-    pub parameters: Vec<&'a str>,
-}
-
-/// A special event whose format depends on the combat log version.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VersionedSpecialEvent<'a, F> {
-    pub base: BaseEvent<'a>,
-    pub format: F,
-    /// The parameters after the event name.
-    pub parameters: Vec<&'a str>,
+    pub data: D,
 }
 
 /// A prefix/suffix combat event, such as `SPELL_DAMAGE`.
@@ -95,38 +87,39 @@ pub struct AdvancedCombatLogEvent<'a> {
     pub suffix: SuffixData<'a>,
 }
 
-/// A parsed line. One variant per PHP event class, named alike.
+/// A parsed line. One variant per PHP event class, named alike; a versioned special event's
+/// format names its PHP class.
 // Boxing the large variants would allocate for every combat event line.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event<'a> {
-    CombatLogVersion(SpecialEvent<'a>),
-    ZoneChange(SpecialEvent<'a>),
-    MapChange(SpecialEvent<'a>),
-    ChallengeModeStart(SpecialEvent<'a>),
-    ChallengeModeEnd(SpecialEvent<'a>),
-    PartyKill(SpecialEvent<'a>),
-    UnitDestroyed(SpecialEvent<'a>),
-    UnitDied(SpecialEvent<'a>),
-    UnitDissipates(SpecialEvent<'a>),
-    SpellResurrect(SpecialEvent<'a>),
-    Emote(SpecialEvent<'a>),
-    EnchantApplied(SpecialEvent<'a>),
-    EnchantRemoved(SpecialEvent<'a>),
-    WorldMarkerPlaced(SpecialEvent<'a>),
-    WorldMarkerRemoved(SpecialEvent<'a>),
-    StaggerClear(SpecialEvent<'a>),
-    StaggerPrevented(SpecialEvent<'a>),
-    RioLogVersion(SpecialEvent<'a>),
-    DamageShieldMissed(VersionedSpecialEvent<'a, DamageShieldMissedFormat>),
-    DamageShield(VersionedSpecialEvent<'a, DamageShieldFormat>),
-    DamageSplit(VersionedSpecialEvent<'a, DamageSplitFormat>),
-    EncounterStart(VersionedSpecialEvent<'a, EncounterStartFormat>),
-    EncounterEnd(VersionedSpecialEvent<'a, EncounterEndFormat>),
-    SpellAbsorbedSupport(VersionedSpecialEvent<'a, SpellAbsorbedSupportFormat>),
-    SpellAbsorbed(VersionedSpecialEvent<'a, SpellAbsorbedFormat>),
-    EnvironmentalDamage(VersionedSpecialEvent<'a, EnvironmentalDamageFormat>),
-    CombatantInfo(VersionedSpecialEvent<'a, CombatantInfoFormat>),
+    CombatLogVersion(SpecialEvent<'a, special::CombatLogVersion<'a>>),
+    ZoneChange(SpecialEvent<'a, ZoneChange<'a>>),
+    MapChange(SpecialEvent<'a, MapChange<'a>>),
+    ChallengeModeStart(SpecialEvent<'a, ChallengeModeStart<'a>>),
+    ChallengeModeEnd(SpecialEvent<'a, ChallengeModeEnd<'a>>),
+    PartyKill(SpecialEvent<'a, UnitDied<'a>>),
+    UnitDestroyed(SpecialEvent<'a, UnitDied<'a>>),
+    UnitDied(SpecialEvent<'a, UnitDied<'a>>),
+    UnitDissipates(SpecialEvent<'a, UnitDissipates>),
+    SpellResurrect(SpecialEvent<'a, SpellResurrect<'a>>),
+    Emote(SpecialEvent<'a, Emote<'a>>),
+    EnchantApplied(SpecialEvent<'a, Enchant<'a>>),
+    EnchantRemoved(SpecialEvent<'a, Enchant<'a>>),
+    WorldMarkerPlaced(SpecialEvent<'a, WorldMarkerPlaced>),
+    WorldMarkerRemoved(SpecialEvent<'a, WorldMarkerRemoved>),
+    StaggerClear(SpecialEvent<'a, Stagger<'a>>),
+    StaggerPrevented(SpecialEvent<'a, Stagger<'a>>),
+    RioLogVersion(SpecialEvent<'a, RioLogVersion<'a>>),
+    DamageShieldMissed(SpecialEvent<'a, Unparsed<'a, DamageShieldMissedFormat>>),
+    DamageShield(SpecialEvent<'a, Unparsed<'a, DamageShieldFormat>>),
+    DamageSplit(SpecialEvent<'a, Unparsed<'a, DamageSplitFormat>>),
+    EncounterStart(SpecialEvent<'a, EncounterStart<'a>>),
+    EncounterEnd(SpecialEvent<'a, EncounterEnd<'a>>),
+    SpellAbsorbedSupport(SpecialEvent<'a, Unparsed<'a, SpellAbsorbedSupportFormat>>),
+    SpellAbsorbed(SpecialEvent<'a, Unparsed<'a, SpellAbsorbedFormat>>),
+    EnvironmentalDamage(SpecialEvent<'a, Unparsed<'a, EnvironmentalDamageFormat>>),
+    CombatantInfo(SpecialEvent<'a, CombatantInfo<'a>>),
     CombatLogEvent(CombatLogEvent<'a>),
     AdvancedCombatLogEvent(AdvancedCombatLogEvent<'a>),
 }
@@ -163,49 +156,101 @@ pub const SPECIAL_EVENT_ALL: [&str; 27] = [
 ];
 
 impl<'a> Event<'a> {
-    /// The special event for a name in [`SPECIAL_EVENT_ALL`], a combat event for any other name.
-    pub(crate) fn create(base: BaseEvent<'a>, parameters: Vec<&'a str>) -> Result<Self, Error> {
-        fn versioned<'a, F: Format>(
-            base: BaseEvent<'a>,
-            parameters: Vec<&'a str>,
-        ) -> Result<VersionedSpecialEvent<'a, F>, Error> {
-            Ok(VersionedSpecialEvent {
-                format: F::resolve(base.combat_log_version)?,
-                base,
-                parameters,
-            })
+    /// The special event for a name in [`SPECIAL_EVENT_ALL`], a combat event for any other name:
+    /// `CombatLogEntry::parseEvent()` after the line is split, or a PHP builder's `create()`.
+    pub fn create(base: BaseEvent<'a>, parameters: Vec<&'a str>) -> Result<Self, Error> {
+        let version = base.combat_log_version;
+        let raw_event = base.raw_event;
+        macro_rules! special {
+            ($data:expr $(,)?) => {
+                SpecialEvent { base, data: $data }
+            };
         }
+        let p = parameters.as_slice();
 
-        let special = |base, parameters| SpecialEvent { base, parameters };
-
-        Ok(match base.event_name {
-            "COMBAT_LOG_VERSION" => Event::CombatLogVersion(special(base, parameters)),
-            "ZONE_CHANGE" => Event::ZoneChange(special(base, parameters)),
-            "MAP_CHANGE" => Event::MapChange(special(base, parameters)),
-            "CHALLENGE_MODE_START" => Event::ChallengeModeStart(special(base, parameters)),
-            "CHALLENGE_MODE_END" => Event::ChallengeModeEnd(special(base, parameters)),
-            "PARTY_KILL" => Event::PartyKill(special(base, parameters)),
-            "UNIT_DESTROYED" => Event::UnitDestroyed(special(base, parameters)),
-            "UNIT_DIED" => Event::UnitDied(special(base, parameters)),
-            "UNIT_DISSIPATES" => Event::UnitDissipates(special(base, parameters)),
-            "SPELL_RESURRECT" => Event::SpellResurrect(special(base, parameters)),
-            "EMOTE" => Event::Emote(special(base, parameters)),
-            "ENCHANT_APPLIED" => Event::EnchantApplied(special(base, parameters)),
-            "ENCHANT_REMOVED" => Event::EnchantRemoved(special(base, parameters)),
-            "WORLD_MARKER_PLACED" => Event::WorldMarkerPlaced(special(base, parameters)),
-            "WORLD_MARKER_REMOVED" => Event::WorldMarkerRemoved(special(base, parameters)),
-            "STAGGER_CLEAR" => Event::StaggerClear(special(base, parameters)),
-            "STAGGER_PREVENTED" => Event::StaggerPrevented(special(base, parameters)),
-            "RIO_LOG_VERSION" => Event::RioLogVersion(special(base, parameters)),
-            "DAMAGE_SHIELD_MISSED" => Event::DamageShieldMissed(versioned(base, parameters)?),
-            "DAMAGE_SHIELD" => Event::DamageShield(versioned(base, parameters)?),
-            "DAMAGE_SPLIT" => Event::DamageSplit(versioned(base, parameters)?),
-            "ENCOUNTER_START" => Event::EncounterStart(versioned(base, parameters)?),
-            "ENCOUNTER_END" => Event::EncounterEnd(versioned(base, parameters)?),
-            "SPELL_ABSORBED_SUPPORT" => Event::SpellAbsorbedSupport(versioned(base, parameters)?),
-            "SPELL_ABSORBED" => Event::SpellAbsorbed(versioned(base, parameters)?),
-            "ENVIRONMENTAL_DAMAGE" => Event::EnvironmentalDamage(versioned(base, parameters)?),
-            "COMBATANT_INFO" => Event::CombatantInfo(versioned(base, parameters)?),
+        let event_name = base.event_name;
+        Ok(match event_name {
+            "COMBAT_LOG_VERSION" => {
+                Event::CombatLogVersion(special!(special::CombatLogVersion::from_parameters(p)?))
+            }
+            "ZONE_CHANGE" => Event::ZoneChange(special!(ZoneChange::from_parameters(p)?)),
+            "MAP_CHANGE" => Event::MapChange(special!(MapChange::from_parameters(p)?)),
+            "CHALLENGE_MODE_START" => {
+                Event::ChallengeModeStart(special!(ChallengeModeStart::from_parameters(p)?))
+            }
+            "CHALLENGE_MODE_END" => {
+                Event::ChallengeModeEnd(special!(ChallengeModeEnd::from_parameters(p)?))
+            }
+            "PARTY_KILL" => Event::PartyKill(special!(UnitDied::from_parameters(
+                UnitDied::PARTY_KILL_CLASS,
+                p,
+            )?)),
+            "UNIT_DESTROYED" => Event::UnitDestroyed(special!(UnitDied::from_parameters(
+                UnitDied::UNIT_DESTROYED_CLASS,
+                p,
+            )?)),
+            "UNIT_DIED" => {
+                Event::UnitDied(special!(UnitDied::from_parameters(UnitDied::CLASS, p)?))
+            }
+            "UNIT_DISSIPATES" => {
+                Event::UnitDissipates(special!(UnitDissipates::from_parameters(p)?))
+            }
+            "SPELL_RESURRECT" => {
+                Event::SpellResurrect(special!(SpellResurrect::from_parameters(p)?))
+            }
+            "EMOTE" => Event::Emote(special!(Emote::from_parameters(p, raw_event)?)),
+            "ENCHANT_APPLIED" => Event::EnchantApplied(special!(Enchant::from_parameters(
+                Enchant::APPLIED_CLASS,
+                p,
+            )?)),
+            "ENCHANT_REMOVED" => Event::EnchantRemoved(special!(Enchant::from_parameters(
+                Enchant::REMOVED_CLASS,
+                p,
+            )?)),
+            "WORLD_MARKER_PLACED" => {
+                Event::WorldMarkerPlaced(special!(WorldMarkerPlaced::from_parameters(p)?))
+            }
+            "WORLD_MARKER_REMOVED" => {
+                Event::WorldMarkerRemoved(special!(WorldMarkerRemoved::from_parameters(p)?))
+            }
+            "STAGGER_CLEAR" => Event::StaggerClear(special!(Stagger::from_clear_parameters(p)?)),
+            "STAGGER_PREVENTED" => {
+                Event::StaggerPrevented(special!(Stagger::from_prevented_parameters(p)?))
+            }
+            "RIO_LOG_VERSION" => Event::RioLogVersion(special!(RioLogVersion::from_parameters(p)?)),
+            "DAMAGE_SHIELD_MISSED" => Event::DamageShieldMissed(special!(
+                Unparsed::from_parameters(Format::resolve(version)?, parameters)?,
+            )),
+            "DAMAGE_SHIELD" => Event::DamageShield(special!(Unparsed::from_parameters(
+                Format::resolve(version)?,
+                parameters,
+            )?)),
+            "DAMAGE_SPLIT" => Event::DamageSplit(special!(Unparsed::from_parameters(
+                Format::resolve(version)?,
+                parameters,
+            )?)),
+            "ENCOUNTER_START" => Event::EncounterStart(special!(EncounterStart::from_parameters(
+                Format::resolve(version)?,
+                p,
+            )?)),
+            "ENCOUNTER_END" => Event::EncounterEnd(special!(EncounterEnd::from_parameters(
+                Format::resolve(version)?,
+                p,
+            )?)),
+            "SPELL_ABSORBED_SUPPORT" => Event::SpellAbsorbedSupport(special!(
+                Unparsed::from_parameters(Format::resolve(version)?, parameters)?,
+            )),
+            "SPELL_ABSORBED" => Event::SpellAbsorbed(special!(Unparsed::from_parameters(
+                Format::resolve(version)?,
+                parameters,
+            )?)),
+            "ENVIRONMENTAL_DAMAGE" => Event::EnvironmentalDamage(special!(
+                Unparsed::from_parameters(Format::resolve(version)?, parameters)?,
+            )),
+            "COMBATANT_INFO" => Event::CombatantInfo(special!(CombatantInfo::from_parameters(
+                Format::resolve(version)?,
+                p,
+            )?)),
             _ => Event::create_combat(base, parameters)?,
         })
     }
@@ -269,24 +314,22 @@ impl<'a> Event<'a> {
 
     pub fn base(&self) -> &BaseEvent<'a> {
         match self {
-            Event::CombatLogVersion(event)
-            | Event::ZoneChange(event)
-            | Event::MapChange(event)
-            | Event::ChallengeModeStart(event)
-            | Event::ChallengeModeEnd(event)
-            | Event::PartyKill(event)
-            | Event::UnitDestroyed(event)
-            | Event::UnitDied(event)
-            | Event::UnitDissipates(event)
-            | Event::SpellResurrect(event)
-            | Event::Emote(event)
-            | Event::EnchantApplied(event)
-            | Event::EnchantRemoved(event)
-            | Event::WorldMarkerPlaced(event)
-            | Event::WorldMarkerRemoved(event)
-            | Event::StaggerClear(event)
-            | Event::StaggerPrevented(event)
-            | Event::RioLogVersion(event) => &event.base,
+            Event::CombatLogVersion(event) => &event.base,
+            Event::ZoneChange(event) => &event.base,
+            Event::MapChange(event) => &event.base,
+            Event::ChallengeModeStart(event) => &event.base,
+            Event::ChallengeModeEnd(event) => &event.base,
+            Event::PartyKill(event) | Event::UnitDestroyed(event) | Event::UnitDied(event) => {
+                &event.base
+            }
+            Event::UnitDissipates(event) => &event.base,
+            Event::SpellResurrect(event) => &event.base,
+            Event::Emote(event) => &event.base,
+            Event::EnchantApplied(event) | Event::EnchantRemoved(event) => &event.base,
+            Event::WorldMarkerPlaced(event) => &event.base,
+            Event::WorldMarkerRemoved(event) => &event.base,
+            Event::StaggerClear(event) | Event::StaggerPrevented(event) => &event.base,
+            Event::RioLogVersion(event) => &event.base,
             Event::DamageShieldMissed(event) => &event.base,
             Event::DamageShield(event) => &event.base,
             Event::DamageSplit(event) => &event.base,
@@ -323,15 +366,15 @@ impl<'a> Event<'a> {
             Event::StaggerClear(_) => "StaggerClear",
             Event::StaggerPrevented(_) => "StaggerPrevented",
             Event::RioLogVersion(_) => "RioLogVersion",
-            Event::DamageShieldMissed(event) => event.format.class_name(),
-            Event::DamageShield(event) => event.format.class_name(),
-            Event::DamageSplit(event) => event.format.class_name(),
-            Event::EncounterStart(event) => event.format.class_name(),
-            Event::EncounterEnd(event) => event.format.class_name(),
-            Event::SpellAbsorbedSupport(event) => event.format.class_name(),
-            Event::SpellAbsorbed(event) => event.format.class_name(),
-            Event::EnvironmentalDamage(event) => event.format.class_name(),
-            Event::CombatantInfo(event) => event.format.class_name(),
+            Event::DamageShieldMissed(event) => event.data.format.class_name(),
+            Event::DamageShield(event) => event.data.format.class_name(),
+            Event::DamageSplit(event) => event.data.format.class_name(),
+            Event::EncounterStart(event) => event.data.format.class_name(),
+            Event::EncounterEnd(event) => event.data.format.class_name(),
+            Event::SpellAbsorbedSupport(event) => event.data.format.class_name(),
+            Event::SpellAbsorbed(event) => event.data.format.class_name(),
+            Event::EnvironmentalDamage(event) => event.data.format.class_name(),
+            Event::CombatantInfo(event) => event.data.format.class_name(),
             Event::CombatLogEvent(_) => "CombatLogEvent",
             Event::AdvancedCombatLogEvent(_) => "AdvancedCombatLogEvent",
         }
