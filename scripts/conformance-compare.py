@@ -19,22 +19,35 @@ def label(dump):
     return str(dump.get("event"))
 
 
+def same(php, rust):
+    """Equal values of the same JSON types: `1` and `1.0` differ, as do `1` and `true`."""
+    if type(php) is not type(rust):
+        return False
+    if isinstance(php, dict):
+        return list(php) == list(rust) and all(same(php[key], rust[key]) for key in php)
+    if isinstance(php, list):
+        return len(php) == len(rust) and all(same(left, right) for left, right in zip(php, rust))
+    return php == rust
+
+
 def differing_keys(php, rust, path=""):
-    """The key paths whose values differ; class names only, never values."""
+    """The key paths whose values differ, and the keys only one side has; class names only, never
+    values."""
+    if same(php, rust):
+        return []
     if isinstance(php, dict) and isinstance(rust, dict):
-        if list(php) != list(rust):
-            return [path + "{keys}"]
-        keys = []
+        keys = [path + "{order}"] if [key for key in php if key in rust] != [key for key in rust if key in php] else []
+        keys += [path + "{php only}." + key for key in php if key not in rust]
+        keys += [path + "{rust only}." + key for key in rust if key not in php]
         for key in php:
-            keys.extend(differing_keys(php[key], rust[key], path + "." + key if path else key))
+            if key in rust:
+                keys.extend(differing_keys(php[key], rust[key], path + "." + key if path else key))
         return keys
     if isinstance(php, list) and isinstance(rust, list) and len(php) == len(rust):
         keys = []
         for php_item, rust_item in zip(php, rust):
             keys.extend(differing_keys(php_item, rust_item, path + "[]"))
         return sorted(set(keys))
-    if json.dumps(php) == json.dumps(rust) and type(php) is type(rust):
-        return [path + "{bytes}"]
     return [path or "<line>"]
 
 
@@ -63,7 +76,7 @@ def compare(php_path, rust_path):
             if php_label != rust_label:
                 kinds["php " + php_label + " / rust " + rust_label] += 1
                 continue
-            for key in differing_keys(php, rust):
+            for key in differing_keys(php, rust) or ["{bytes}"]:
                 kinds[php_label + " " + key] += 1
     print(json.dumps({"lines": lines, "differing": differing, "kinds": kinds}))
 

@@ -3,6 +3,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Write};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
@@ -175,12 +176,27 @@ fn collect_files(directory: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
-/// Reads `file` line by line the way the PHP tool does and parses every line.
+/// Reads `file` line by line the way the PHP tool does and parses every line, until `on_line`
+/// breaks.
 fn parse_file(
     file: &Path,
-    mut on_line: impl FnMut(Result<Option<&wow_combat_log::Event<'_>>, &wow_combat_log::Error>),
+    on_line: impl FnMut(
+        Result<Option<&wow_combat_log::Event<'_>>, &wow_combat_log::Error>,
+    ) -> ControlFlow<()>,
 ) -> io::Result<()> {
-    let mut reader = BufReader::with_capacity(1 << 16, File::open(file)?);
+    parse_reader(
+        BufReader::with_capacity(1 << 16, File::open(file)?),
+        on_line,
+    )
+}
+
+/// [`parse_file`] for any reader.
+fn parse_reader(
+    mut reader: impl BufRead,
+    mut on_line: impl FnMut(
+        Result<Option<&wow_combat_log::Event<'_>>, &wow_combat_log::Error>,
+    ) -> ControlFlow<()>,
+) -> io::Result<()> {
     let mut parser = LineParser::new();
     let mut bytes = Vec::new();
     loop {
@@ -192,7 +208,9 @@ fn parse_file(
         line = line.strip_suffix(b"\n").unwrap_or(line);
         line = line.strip_suffix(b"\r").unwrap_or(line);
         let line = String::from_utf8_lossy(line);
-        parser.parse_line(&line, &mut on_line);
+        if parser.parse_line(&line, &mut on_line).is_break() {
+            return Ok(());
+        }
     }
 }
 
@@ -213,24 +231,12 @@ fn dump(paths: &[String]) -> Result<(), Failure> {
     let mut stdout = io::stdout().lock();
     let mut totals = Counts::default();
     for file in &files {
-        let mut counts = Counts::default();
-        let mut buffer = String::with_capacity(OUTPUT_BUFFER_BYTES * 2);
-        let mut write_failure = None;
-        parse_file(file, |result| {
-            count(&mut counts, result);
-            dump_result(&mut buffer, result);
-            buffer.push('\n');
-            if buffer.len() >= OUTPUT_BUFFER_BYTES && write_failure.is_none() {
-                write_failure = stdout.write_all(buffer.as_bytes()).err();
-                buffer.clear();
-            }
-        })
-        .map_err(|error| Failure::Output(format!("Unable to read {}: {error}", file.display())))?;
-        if let Some(error) = write_failure {
-            return Err(error.into());
-        }
-        stdout.write_all(buffer.as_bytes())?;
-        stdout.flush()?;
+        let reader = File::open(file).map(|file| BufReader::with_capacity(1 << 16, file));
+        let counts = reader
+            .and_then(|reader| dump_lines(reader, &mut stdout))
+            .map_err(|error| {
+                Failure::Output(format!("Unable to read {}: {error}", file.display()))
+            })??;
 
         let mut report = String::from("{\"file\":");
         write_str(&mut report, &file.to_string_lossy());
@@ -243,6 +249,39 @@ fn dump(paths: &[String]) -> Result<(), Failure> {
         totals.json()
     );
     Ok(())
+}
+
+/// Dumps every line of `reader` to `out`, in chunks of about [`OUTPUT_BUFFER_BYTES`]; stops
+/// reading at the first write that fails. The outer error is a read error.
+fn dump_lines(reader: impl BufRead, out: &mut impl Write) -> io::Result<Result<Counts, Failure>> {
+    let mut counts = Counts::default();
+    let mut buffer = String::with_capacity(OUTPUT_BUFFER_BYTES * 2);
+    let mut write_failure = None;
+    parse_reader(reader, |result| {
+        count(&mut counts, result);
+        dump_result(&mut buffer, result);
+        buffer.push('\n');
+        if buffer.len() < OUTPUT_BUFFER_BYTES {
+            return ControlFlow::Continue(());
+        }
+        let written = out.write_all(buffer.as_bytes());
+        buffer.clear();
+        match written {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(error) => {
+                write_failure = Some(error);
+                ControlFlow::Break(())
+            }
+        }
+    })?;
+    if let Some(error) = write_failure {
+        return Ok(Err(error.into()));
+    }
+    Ok(out
+        .write_all(buffer.as_bytes())
+        .and_then(|()| out.flush())
+        .map(|()| counts)
+        .map_err(Failure::from))
 }
 
 struct Run {
@@ -355,7 +394,11 @@ fn parse_files(files: &[PathBuf], threads: usize) -> io::Result<Counts> {
             let Some(file) = files.get(index) else {
                 break;
             };
-            if let Err(error) = parse_file(file, |result| count(&mut counts, result)) {
+            let parsed = parse_file(file, |result| {
+                count(&mut counts, result);
+                ControlFlow::Continue(())
+            });
+            if let Err(error) = parsed {
                 failure = Some(error);
                 break;
             }
@@ -422,4 +465,42 @@ fn peak_memory_bytes() -> Option<u64> {
     let line = status.lines().find(|line| line.starts_with("VmHWM:"))?;
     let kilobytes: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
     Some(kilobytes * 1024)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A writer whose every write fails, counting the attempts.
+    struct FailingWriter {
+        writes: usize,
+    }
+
+    impl Write for FailingWriter {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            self.writes += 1;
+            Err(io::Error::other("full"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn dump_lines_given_failing_output_stops_reading_at_the_first_failed_write() {
+        // Arrange
+        let line = "5/15/2024 21:20:13.0450  ZONE_CHANGE,2290,\"Test Zone\",8\n";
+        let input = line.repeat(5000);
+        let mut reader = io::Cursor::new(input.as_bytes());
+        let mut out = FailingWriter { writes: 0 };
+
+        // Act
+        let result = dump_lines(&mut reader, &mut out).unwrap();
+
+        // Assert
+        assert!(matches!(result, Err(Failure::Output(_))));
+        assert_eq!(out.writes, 1);
+        assert!(reader.position() < input.len() as u64 / 2);
+    }
 }

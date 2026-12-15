@@ -26,3 +26,4 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
