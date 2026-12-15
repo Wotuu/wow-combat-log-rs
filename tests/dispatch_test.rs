@@ -12,41 +12,49 @@ fn parse(line: &str, combat_log_version: i64) -> Result<Option<Event<'_>>, Error
     Ok(entry.into_parsed_event())
 }
 
+/// `count` parameters of `0`.
+fn zeros(count: usize) -> String {
+    vec!["0"; count].join(",")
+}
+
 #[test]
 fn parse_event_given_a_special_event_name_dispatches_to_its_special_event() {
-    let expected_class_names = [
-        "CombatLogVersion",
-        "ZoneChange",
-        "MapChange",
-        "ChallengeModeStart",
-        "ChallengeModeEnd",
-        "EncounterStartV20",
-        "EncounterEndV20",
-        "CombatantInfoV22",
-        "PartyKill",
-        "UnitDestroyed",
-        "UnitDied",
-        "UnitDissipates",
-        "SpellAbsorbedSupportV20",
-        "SpellAbsorbedV20",
-        "EnvironmentalDamageV22",
-        "DamageSplitV22",
-        "DamageShieldMissedV20",
-        "DamageShieldV22",
-        "SpellResurrect",
-        "Emote",
-        "EnchantApplied",
-        "EnchantRemoved",
-        "WorldMarkerPlaced",
-        "WorldMarkerRemoved",
-        "StaggerClear",
-        "StaggerPrevented",
-        "RioLogVersion",
+    let rows = [
+        ("CombatLogVersion", "22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,12.1.0,PROJECT_ID,1".to_string()),
+        ("ZoneChange", "2526,\"Zone\",23".to_string()),
+        ("MapChange", "2097,\"Map\",1.5,2.5,-3.5,-4.5".to_string()),
+        ("ChallengeModeStart", "\"Zone\",2526,402,10,[9]".to_string()),
+        ("ChallengeModeEnd", "2526,1,10,1000,1.5,2.5".to_string()),
+        ("EncounterStartV20", "2563,\"Boss\",8,5,2526".to_string()),
+        ("EncounterEndV20", "2563,\"Boss\",8,5,1,1000".to_string()),
+        ("CombatantInfoV22", format!("Player-1084-0A6C4CFA,{},[],(),[],[],0,0,0,0", zeros(24))),
+        ("PartyKill", format!("{GENERIC_DATA},0")),
+        ("UnitDestroyed", format!("{GENERIC_DATA},0")),
+        ("UnitDied", format!("{GENERIC_DATA},0")),
+        ("UnitDissipates", String::new()),
+        ("SpellAbsorbedSupportV20", zeros(22)),
+        ("SpellAbsorbedV20", zeros(21)),
+        ("EnvironmentalDamageV22", zeros(38)),
+        ("DamageSplitV22", zeros(41)),
+        ("DamageShieldMissedV20", zeros(15)),
+        ("DamageShieldV22", zeros(41)),
+        ("SpellResurrect", format!("{GENERIC_DATA},7328,\"Redemption\",0x2")),
+        ("Emote", "Creature-0-1-2-3-4-5,\"Name\",0000000000000000,nil,Text".to_string()),
+        ("EnchantApplied", format!("{GENERIC_DATA},\"Rune\",195505,\"Item\"")),
+        ("EnchantRemoved", format!("{GENERIC_DATA},\"Rune\",195505,\"Item\"")),
+        ("WorldMarkerPlaced", "2526,1,1.5,2.5".to_string()),
+        ("WorldMarkerRemoved", "1".to_string()),
+        ("StaggerClear", "Player-1084-0A6C4CFA,1.5".to_string()),
+        ("StaggerPrevented", "Player-1084-0A6C4CFA,1.5".to_string()),
+        ("RioLogVersion", "1,SEGMENT_TYPE,mplus_trash,APP_VERSION,4.11.2,PROCESSOR_VERSION,1,PLATFORM,win32,INSTANCE_ID,2811,DUNGEON_ID,558,SEGMENT_ID,1,CORRELATION_ID,abc,CHALLENGE_MODE_STARTED_AT,1780258447159,TYPE,trash".to_string()),
     ];
 
-    for (event_name, expected_class_name) in SPECIAL_EVENT_ALL.into_iter().zip(expected_class_names)
-    {
-        let line = format!("3/25/2026 10:36:28.9051  {event_name},1,2");
+    for (event_name, (expected_class_name, parameters)) in SPECIAL_EVENT_ALL.into_iter().zip(rows) {
+        let line = if parameters.is_empty() {
+            format!("3/25/2026 10:36:28.9051  {event_name}")
+        } else {
+            format!("3/25/2026 10:36:28.9051  {event_name},{parameters}")
+        };
 
         let event = parse(&line, CombatLogVersion::RETAIL_12_1_0)
             .unwrap_or_else(|error| panic!("{event_name}: {error}"))
@@ -59,17 +67,13 @@ fn parse_event_given_a_special_event_name_dispatches_to_its_special_event() {
 
 #[test]
 fn parse_event_given_a_versioned_special_event_resolves_its_format_by_version() {
+    // Arrange
+    let classic_line = format!("3/25/2026 10:36:28.9051  DAMAGE_SHIELD,{}", zeros(37));
+    let retail_line = format!("3/25/2026 10:36:28.9051  DAMAGE_SHIELD,{}", zeros(38));
+
     // Act
-    let classic = parse(
-        "3/25/2026 10:36:28.9051  DAMAGE_SHIELD,1",
-        CombatLogVersion::CLASSIC,
-    )
-    .unwrap();
-    let retail = parse(
-        "3/25/2026 10:36:28.9051  DAMAGE_SHIELD,1",
-        CombatLogVersion::RETAIL_10_1_0,
-    )
-    .unwrap();
+    let classic = parse(&classic_line, CombatLogVersion::CLASSIC).unwrap();
+    let retail = parse(&retail_line, CombatLogVersion::RETAIL_10_1_0).unwrap();
 
     // Assert
     assert_eq!(

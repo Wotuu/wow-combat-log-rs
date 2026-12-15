@@ -64,6 +64,18 @@ pub enum Error {
     #[error("Unknown miss type {0}")]
     UnknownMissType(String),
 
+    /// A `COMBAT_LOG_VERSION` line names a version older than its lineage supports.
+    #[error("Unable to find combat log version {0}!")]
+    UnsupportedCombatLogVersion(i64),
+
+    /// A `COMBATANT_INFO` line whose first parameter is not a player GUID.
+    #[error("PlayerGuid is not a Player")]
+    PlayerGuidNotAPlayer,
+
+    /// A division by zero, such as the average item level of fewer than three equipped items.
+    #[error("Division by zero")]
+    DivisionByZero,
+
     /// A value could not be assigned to a typed field, e.g. a creature GUID part that is not an
     /// integer.
     #[error("{0}")]
@@ -82,7 +94,11 @@ impl Error {
             | Error::NoFormatForVersion { .. }
             | Error::InvalidParameterCount { .. }
             | Error::UnknownMissType(_) => "InvalidArgumentException",
-            Error::UnknownPrefix(_) | Error::UnknownSuffix(_) => "Exception",
+            Error::UnknownPrefix(_)
+            | Error::UnknownSuffix(_)
+            | Error::UnsupportedCombatLogVersion(_)
+            | Error::PlayerGuidNotAPlayer => "Exception",
+            Error::DivisionByZero => "DivisionByZeroError",
             Error::Type(_) => "TypeError",
         }
     }
