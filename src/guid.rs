@@ -32,7 +32,7 @@ pub enum Guid<'a> {
 }
 
 /// The GUID type, the part before the first `-`, and what it parses into.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GuidKind {
     BattlePet,
     BNetAccount,
@@ -82,6 +82,13 @@ impl GuidKind {
     }
 
     fn of(guid: &str) -> Option<Self> {
+        // Nearly every GUID in a log is a creature's, a player's or nil
+        if guid.starts_with("Creature-") {
+            return Some(GuidKind::Creature);
+        }
+        if guid.starts_with("Player-") {
+            return Some(GuidKind::Player);
+        }
         if guid == NIL_GUID {
             return None;
         }
@@ -281,4 +288,34 @@ fn int_property(part: Option<&str>, property: &str) -> Result<i64, Error> {
     let part = part.ok_or_else(|| type_error("null", property, "int"))?;
 
     numeric_string_to_int(part).ok_or_else(|| type_error("string", property, "int"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generated::with_one_change;
+
+    #[test]
+    fn of_given_any_guid_returns_the_kind_of_the_part_before_the_first_hyphen() {
+        let mut known = 0;
+        for guid in [
+            NIL_GUID,
+            "Creature-0-3778-2526-12117-196045-0003CA41E4",
+            "Player-1234-0ABCDEF0",
+            "Creature",
+            "Player",
+            "Pet-0-1-2-3-4-5",
+            "PARRY",
+        ] {
+            for changed in with_one_change(guid).chain([guid.to_string()]) {
+                let guid_type = changed.split('-').next().unwrap();
+                let expected = GuidKind::from_guid_type(guid_type);
+
+                assert_eq!(GuidKind::of(&changed), expected, "{changed:?}");
+                known += usize::from(expected.is_some());
+            }
+        }
+
+        assert!(known > 100, "{known}");
+    }
 }
