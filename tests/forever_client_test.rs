@@ -76,7 +76,8 @@ fn parse_event_given_the_header_of_the_forever_client_returns_its_registered_ver
     }
 }
 
-/// This client writes the advanced data whatever its header says about advanced logging.
+/// The header's advanced logging flag does not choose the layout: a line with the advanced data is
+/// an advanced event whatever the flag says.
 #[test]
 fn parse_event_given_a_spell_cast_success_returns_every_advanced_data_field() {
     // Arrange
