@@ -58,7 +58,24 @@ impl<'a> Timestamp<'a> {
     /// Parses a timestamp with the first of [`DATE_FORMATS`] that matches it. A timestamp without
     /// a year gets the current year (UTC). `None` when no format matches.
     pub fn parse(raw: &'a str) -> Option<Self> {
-        read_timestamp(raw.as_bytes()).map(|fields| Self::from_fields(raw, fields))
+        let (fields, end) = read_timestamp(raw.as_bytes())?;
+
+        (end == raw.len()).then(|| Self::from_fields(raw, fields))
+    }
+
+    /// [`split_line`] and [`Timestamp::parse`] at once, for a line that starts with a timestamp
+    /// that parses. `None` for any other line, whatever those two make of it.
+    pub(crate) fn split_from_line(line: &'a str) -> Option<(Self, &'a str)> {
+        let bytes = line.as_bytes();
+        let (fields, end) = read_timestamp(bytes)?;
+        if !is_event_data_at(bytes, end) {
+            return None;
+        }
+
+        Some((
+            Self::from_fields(&line[..end], fields),
+            event_data(line, end),
+        ))
     }
 
     fn from_fields(raw: &'a str, fields: Fields) -> Self {
@@ -198,9 +215,10 @@ fn read_literal(bytes: &[u8], position: &mut usize, literal: u8) -> Option<()> {
     (bytes.get(*position) == Some(&literal)).then(|| *position += 1)
 }
 
-/// The fields of a timestamp in any of [`DATE_FORMATS`]. Those differ only in the year, and in the
-/// time zone that follows the milliseconds when there is a year.
-fn read_timestamp(bytes: &[u8]) -> Option<Fields> {
+/// The fields of the timestamp `bytes` start with, in any of [`DATE_FORMATS`], and where it ends.
+/// Those formats differ only in the year, and in the time zone that follows the milliseconds when
+/// there is a year.
+fn read_timestamp(bytes: &[u8]) -> Option<(Fields, usize)> {
     let position = &mut 0;
 
     let month = read_number(bytes, position, 2)?.0;
@@ -219,16 +237,19 @@ fn read_timestamp(bytes: &[u8]) -> Option<Fields> {
     read_literal(bytes, position, b'.')?;
     let (fraction, digits) = read_number(bytes, position, 3)?;
 
-    let is_time_zone_known = match (year, &bytes[*position..]) {
-        (None, zone) => zone.is_empty(),
+    if year.is_some() {
         // -14 to -1 and 0 to 14, without leading zeros
-        (Some(_), b"0") => true,
-        (Some(_), [b'-', hours @ ..] | hours) => {
-            matches!(hours, [b'1'..=b'9'] | [b'1', b'0'..=b'4'])
+        let is_negative = read_literal(bytes, position, b'-').is_some();
+        let hours = &bytes[*position..*position + digit_run(bytes, *position)];
+        match hours {
+            [b'1'..=b'9'] | [b'1', b'0'..=b'4'] => {}
+            b"0" if !is_negative => {}
+            _ => return None,
         }
-    };
+        *position += hours.len();
+    }
 
-    is_time_zone_known.then_some(Fields {
+    let fields = Fields {
         year,
         month,
         day,
@@ -236,7 +257,9 @@ fn read_timestamp(bytes: &[u8]) -> Option<Fields> {
         minute,
         second,
         millisecond: fraction * 10u32.pow(3 - digits as u32),
-    })
+    };
+
+    Some((fields, *position))
 }
 
 /// Whether `DateTime::createFromFormat($format, $timestamp)` succeeds for `format` and
@@ -341,14 +364,26 @@ pub fn split_line(line: &str) -> Option<(&str, &str)> {
 
     (0..bytes.len()).find_map(|start| {
         let end = match_timestamp(bytes, start)?;
-        let data_start = end + 2;
-        let data_end = bytes[data_start..]
-            .iter()
-            .position(|&byte| byte == b'\n')
-            .map_or(bytes.len(), |offset| data_start + offset);
 
-        Some((&line[start..end], &line[data_start..data_end]))
+        Some((&line[start..end], event_data(line, end)))
     })
+}
+
+/// `\s\s.+` at `timestamp_end`.
+fn is_event_data_at(bytes: &[u8], timestamp_end: usize) -> bool {
+    match bytes.get(timestamp_end..) {
+        Some([first, second, data, ..]) => {
+            is_pcre_space(*first) && is_pcre_space(*second) && *data != b'\n'
+        }
+        _ => false,
+    }
+}
+
+/// The event data after the two spaces at `timestamp_end`, up to the first `\n`.
+fn event_data(line: &str, timestamp_end: usize) -> &str {
+    let data = &line[timestamp_end + 2..];
+
+    data.find('\n').map_or(data, |end| &data[..end])
 }
 
 fn digit_run(bytes: &[u8], position: usize) -> usize {
@@ -402,13 +437,6 @@ fn match_timestamp(bytes: &[u8], start: usize) -> Option<usize> {
 
 /// `.\d*(?:-\d*)?\s\s.+` from `position`; the end of the timestamp group.
 fn match_after_seconds(bytes: &[u8], position: usize) -> Option<usize> {
-    let tail_matches = |end: usize| {
-        end + 2 < bytes.len()
-            && is_pcre_space(bytes[end])
-            && is_pcre_space(bytes[end + 1])
-            && bytes[end + 2] != b'\n'
-    };
-
     if position >= bytes.len() || bytes[position] == b'\n' {
         return None;
     }
@@ -416,12 +444,12 @@ fn match_after_seconds(bytes: &[u8], position: usize) -> Option<usize> {
     end += digit_run(bytes, end);
     if bytes.get(end) == Some(&b'-') {
         let with_offset = end + 1 + digit_run(bytes, end + 1);
-        if tail_matches(with_offset) {
+        if is_event_data_at(bytes, with_offset) {
             return Some(with_offset);
         }
     }
 
-    tail_matches(end).then_some(end)
+    is_event_data_at(bytes, end).then_some(end)
 }
 
 #[cfg(test)]
@@ -451,6 +479,20 @@ mod tests {
         assert_eq!(Timestamp::parse(raw), expected, "{raw:?}");
 
         expected.is_some()
+    }
+
+    /// Asserts that [`Timestamp::split_from_line`] returns what [`split_line`] and the date formats
+    /// make of `line`, or nothing, and returns whether it returned something.
+    fn assert_split_the_same(line: &str) -> bool {
+        let split = Timestamp::split_from_line(line);
+        if split.is_some() {
+            let expected = split_line(line).and_then(|(timestamp, event_data)| {
+                Some((parse_with_the_first_format(timestamp)?, event_data))
+            });
+            assert_eq!(split, expected, "{line:?}");
+        }
+
+        split.is_some()
     }
 
     #[test]
@@ -519,5 +561,29 @@ mod tests {
                 )));
             }
         }
+    }
+
+    #[test]
+    fn split_from_line_given_a_line_with_one_or_two_changes_splits_it_like_split_line() {
+        let mut split = 0;
+        for line in [
+            "3/25/2026 10:36:28.9051  ZONE_CHANGE,1\r\nX",
+            "7/19/2026 19:31:59.774-6  X",
+            "1/2/2026 1:02:03.45-14 \tX",
+            "5/15 21:20:10.941  X",
+        ] {
+            assert!(assert_split_the_same(line), "{line:?}");
+            for (index, changed) in with_one_change(line).enumerate() {
+                split += usize::from(assert_split_the_same(&changed));
+
+                if index % 7 == 0 {
+                    for changed in with_one_change(&changed) {
+                        assert_split_the_same(&changed);
+                    }
+                }
+            }
+        }
+
+        assert!(split > 100, "{split}");
     }
 }
