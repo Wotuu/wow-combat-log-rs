@@ -426,9 +426,13 @@ impl Prefix {
     ];
 
     pub fn from_event_name(event_name: &str) -> Result<Self, Error> {
+        // Four bytes rule out most names without a string comparison
+        let start = event_name.as_bytes().first_chunk::<4>();
         Self::BY_NAME
             .iter()
-            .find(|(prefix, _)| event_name.starts_with(prefix))
+            .find(|(prefix, _)| {
+                prefix.as_bytes().first_chunk() == start && event_name.starts_with(prefix)
+            })
             .map(|&(_, prefix)| prefix)
             .ok_or_else(|| Error::UnknownPrefix(event_name.to_string()))
     }
@@ -513,7 +517,7 @@ pub enum Suffix {
 }
 
 /// A suffix without a format, or the format enum of one with.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SuffixKind {
     Plain(Suffix),
     DamageLandedSupport,
@@ -524,6 +528,19 @@ enum SuffixKind {
     Energize,
     AuraApplied,
     AuraRemoved,
+}
+
+impl SuffixKind {
+    fn from_event_name(event_name: &str) -> Option<Self> {
+        // Four bytes rule out most names without a string comparison
+        let end = event_name.as_bytes().last_chunk::<4>();
+        Suffix::BY_NAME
+            .iter()
+            .find(|(suffix, _)| {
+                suffix.as_bytes().last_chunk() == end && event_name.ends_with(suffix)
+            })
+            .map(|&(_, kind)| kind)
+    }
 }
 
 impl Suffix {
@@ -585,10 +602,7 @@ impl Suffix {
     ];
 
     pub fn from_event_name(combat_log_version: i64, event_name: &str) -> Result<Self, Error> {
-        let kind = Self::BY_NAME
-            .iter()
-            .find(|(suffix, _)| event_name.ends_with(suffix))
-            .map(|&(_, kind)| kind)
+        let kind = SuffixKind::from_event_name(event_name)
             .ok_or_else(|| Error::UnknownSuffix(event_name.to_string()))?;
 
         let version = combat_log_version;
@@ -645,6 +659,53 @@ impl Suffix {
             Suffix::Summon => "Summon",
             Suffix::EmpowerStart => "EmpowerStart",
             Suffix::EmpowerEnd => "EmpowerEnd",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generated::{random_strings, with_one_change};
+
+    #[test]
+    fn from_event_name_given_any_name_finds_the_first_prefix_and_suffix_that_fit() {
+        let mut names: Vec<String> = Vec::new();
+        for prefix in Prefix::ALL_NAMES {
+            names.extend(with_one_change(prefix));
+            for (suffix, _) in Suffix::BY_NAME {
+                names.push(format!("{prefix}_{suffix}"));
+            }
+        }
+        for (suffix, _) in Suffix::BY_NAME {
+            names.extend(with_one_change(suffix));
+        }
+        names.extend(random_strings(
+            &[
+                "SPELL", "SWING", "_", "HEAL", "EAL", "AURA", "DAMAGE", "é", "E",
+            ],
+            5,
+            20_000,
+        ));
+
+        for name in &names {
+            let prefix = Prefix::BY_NAME
+                .iter()
+                .find(|(prefix, _)| name.starts_with(prefix));
+            assert_eq!(
+                Prefix::from_event_name(name).ok(),
+                prefix.map(|&(_, prefix)| prefix),
+                "{name:?}"
+            );
+
+            let suffix = Suffix::BY_NAME
+                .iter()
+                .find(|(suffix, _)| name.ends_with(suffix));
+            assert_eq!(
+                SuffixKind::from_event_name(name),
+                suffix.map(|&(_, kind)| kind),
+                "{name:?}"
+            );
         }
     }
 }
