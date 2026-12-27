@@ -9,8 +9,18 @@ pub(crate) fn php_trim(value: &str) -> &str {
 }
 
 /// `field` trimmed of whitespace and then of surrounding double quotes.
+#[inline(always)]
 fn trim_field(field: &str) -> &str {
-    php_trim(field).trim_matches('"')
+    // Every byte that is trimmed is a double quote or below
+    let is_kept = |byte: u8| byte > b'"';
+    match *field.as_bytes() {
+        [first, .., last] if is_kept(first) && is_kept(last) => field,
+        [only] if is_kept(only) => field,
+        [b'"', first, .., last, b'"'] if first != b'"' && last != b'"' => {
+            &field[1..field.len() - 1]
+        }
+        _ => php_trim(field).trim_matches('"'),
+    }
 }
 
 /// PHP's `ctype_space()` for a single byte.
@@ -324,6 +334,27 @@ mod tests {
         }
 
         Ok(result)
+    }
+
+    #[test]
+    fn trim_field_given_any_ends_trims_whitespace_and_then_quotes() {
+        let ends = all_strings(
+            &["\"", " ", "\t", "\0", "\x0B", "\x0C", "!", "#", "a", "é"],
+            2,
+        );
+        for start in &ends {
+            for end in &ends {
+                for middle in ["", "b", " ", "\"", "b c"] {
+                    let field = format!("{start}{middle}{end}");
+
+                    assert_eq!(
+                        trim_field(&field),
+                        php_trim(&field).trim_matches('"'),
+                        "{field:?}"
+                    );
+                }
+            }
+        }
     }
 
     fn assert_split_the_same(line: &str) {
