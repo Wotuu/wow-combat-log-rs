@@ -3,9 +3,9 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Tried in order by [`Timestamp::parse`]; the first match wins. With these entries at most one
-/// format ever matches a timestamp: the 1-3 digit `v` milliseconds are read greedily and the
-/// digits after them must equal the format's tail exactly.
+/// The formats [`Timestamp::parse`] accepts. At most one of them ever matches a timestamp: the 1-3
+/// digit `v` milliseconds are read greedily and the digits after them must equal the format's tail
+/// exactly.
 pub const DATE_FORMATS: [&str; 30] = [
     "m/d H:i:s.v",
     "m/d/Y H:i:s.v-1",
@@ -55,8 +55,8 @@ pub struct Timestamp<'a> {
 }
 
 impl<'a> Timestamp<'a> {
-    /// Parses a timestamp with the first of [`DATE_FORMATS`] that matches it. A timestamp without
-    /// a year gets the current year (UTC). `None` when no format matches.
+    /// Parses a timestamp in any of [`DATE_FORMATS`]. One without a year gets the current year
+    /// (UTC). `None` when no format matches.
     pub fn parse(raw: &'a str) -> Option<Self> {
         let (fields, end) = read_timestamp(raw.as_bytes())?;
 
@@ -218,6 +218,8 @@ fn read_literal(bytes: &[u8], position: &mut usize, literal: u8) -> Option<()> {
 /// The fields of the timestamp `bytes` start with, in any of [`DATE_FORMATS`], and where it ends.
 /// Those formats differ only in the year, and in the time zone that follows the milliseconds when
 /// there is a year.
+///
+/// This does not read the list: a format added there has to be added here too.
 fn read_timestamp(bytes: &[u8]) -> Option<(Fields, usize)> {
     let position = &mut 0;
 
