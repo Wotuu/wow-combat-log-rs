@@ -15,6 +15,7 @@ pub struct FormatTable<F: 'static> {
     pub builder: &'static str,
     pub classic: &'static [(i64, F)],
     pub retail: &'static [(i64, F)],
+    pub forever: &'static [(i64, F)],
 }
 
 impl<F: Copy> FormatTable<F> {
@@ -22,6 +23,7 @@ impl<F: Copy> FormatTable<F> {
         match lineage {
             CombatLogLineage::Classic => self.classic,
             CombatLogLineage::Retail => self.retail,
+            CombatLogLineage::Forever => self.forever,
         }
     }
 
@@ -67,6 +69,7 @@ macro_rules! formats {
         }
         classic: [$($classic_version:ident => $classic_variant:ident),+ $(,)?]
         retail: [$($retail_version:ident => $retail_variant:ident),+ $(,)?]
+        forever: [$($forever_version:ident => $forever_variant:ident),+ $(,)?]
     )+) => {
         $(
             $(#[$meta])*
@@ -80,6 +83,7 @@ macro_rules! formats {
                     builder: $builder,
                     classic: &[$((CombatLogVersion::$classic_version, $name::$classic_variant)),+],
                     retail: &[$((CombatLogVersion::$retail_version, $name::$retail_variant)),+],
+                    forever: &[$((CombatLogVersion::$forever_version, $name::$forever_variant)),+],
                 };
 
                 fn class_name(self) -> &'static str {
@@ -92,13 +96,13 @@ macro_rules! formats {
 
         /// Per format table: the builder name and, per lineage in [`CombatLogLineage::ALL`]
         /// order, the first versions it lists.
-        pub fn all_first_versions() -> Vec<(&'static str, [Vec<i64>; 2])> {
+        pub fn all_first_versions() -> Vec<(&'static str, [Vec<i64>; 3])> {
             vec![$(first_versions(&$name::TABLE)),+]
         }
     };
 }
 
-fn first_versions<F: Copy>(table: &FormatTable<F>) -> (&'static str, [Vec<i64>; 2]) {
+fn first_versions<F: Copy>(table: &FormatTable<F>) -> (&'static str, [Vec<i64>; 3]) {
     let versions = |lineage| {
         table
             .for_lineage(lineage)
@@ -112,6 +116,7 @@ fn first_versions<F: Copy>(table: &FormatTable<F>) -> (&'static str, [Vec<i64>; 
         [
             versions(CombatLogLineage::Classic),
             versions(CombatLogLineage::Retail),
+            versions(CombatLogLineage::Forever),
         ],
     )
 }
@@ -126,6 +131,7 @@ formats! {
     }
     classic: [CLASSIC => V9, CLASSIC_SOD_1_15_5 => V9SoD]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `_AURA_APPLIED` suffix.
     AuraAppliedFormat, "AuraAppliedBuilder" {
@@ -134,6 +140,7 @@ formats! {
     }
     classic: [CLASSIC => V22]
     retail: [RETAIL_10_1_0 => V22, RETAIL_11_2_0 => V22_1]
+    forever: [FOREVER_1_60_1 => V22_1]
 
     /// The `_AURA_REMOVED` suffix.
     AuraRemovedFormat, "AuraRemovedBuilder" {
@@ -142,6 +149,7 @@ formats! {
     }
     classic: [CLASSIC => V22]
     retail: [RETAIL_10_1_0 => V22, RETAIL_11_2_0 => V22_1]
+    forever: [FOREVER_1_60_1 => V22_1]
 
     /// The `_DAMAGE` suffix.
     DamageFormat, "DamageBuilder" {
@@ -150,6 +158,7 @@ formats! {
     }
     classic: [CLASSIC => V20, CLASSIC_SOD_1_15_5 => V22]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `_DAMAGE_LANDED` suffix.
     DamageLandedFormat, "DamageLandedBuilder" {
@@ -158,6 +167,7 @@ formats! {
     }
     classic: [CLASSIC => V20]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `_DAMAGE_LANDED_SUPPORT` suffix.
     DamageLandedSupportFormat, "DamageLandedSupportBuilder" {
@@ -166,6 +176,7 @@ formats! {
     }
     classic: [CLASSIC => V20]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `_DAMAGE_SUPPORT` suffix.
     DamageSupportFormat, "DamageSupportBuilder" {
@@ -174,6 +185,7 @@ formats! {
     }
     classic: [CLASSIC => V20]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `_ENERGIZE` suffix.
     EnergizeFormat, "EnergizeBuilder" {
@@ -182,6 +194,7 @@ formats! {
     }
     classic: [CLASSIC => V22, CLASSIC_SOD_1_15_5 => V9]
     retail: [RETAIL_10_1_0 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `_MISSED` suffix.
     MissedFormat, "MissedBuilder" {
@@ -191,15 +204,18 @@ formats! {
     }
     classic: [CLASSIC => V20, CLASSIC_SOD_1_15_5 => V9SoD]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `COMBATANT_INFO` special event.
     CombatantInfoFormat, "CombatantInfoBuilder" {
         V9SoD => "CombatantInfoV9SoD",
         V21 => "CombatantInfoV21",
         V22 => "CombatantInfoV22",
+        V22Forever => "CombatantInfoV22Forever",
     }
     classic: [CLASSIC => V22, CLASSIC_SOD_1_15_5 => V9SoD]
     retail: [RETAIL_10_1_0 => V21, RETAIL_12_0_1 => V22]
+    forever: [FOREVER_1_60_1 => V22Forever]
 
     /// The `DAMAGE_SHIELD` special event.
     DamageShieldFormat, "DamageShieldBuilder" {
@@ -210,6 +226,7 @@ formats! {
     }
     classic: [CLASSIC => V9, CLASSIC_SOD_1_15_5 => V9SoD]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `DAMAGE_SHIELD_MISSED` special event.
     DamageShieldMissedFormat, "DamageShieldMissedBuilder" {
@@ -218,6 +235,7 @@ formats! {
     }
     classic: [CLASSIC => V9, CLASSIC_SOD_1_15_5 => V20]
     retail: [RETAIL_10_1_0 => V20]
+    forever: [FOREVER_1_60_1 => V20]
 
     /// The `DAMAGE_SPLIT` special event.
     DamageSplitFormat, "DamageSplitBuilder" {
@@ -227,6 +245,7 @@ formats! {
     }
     classic: [CLASSIC => V20, CLASSIC_SOD_1_15_5 => V9SoD]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `ENCOUNTER_END` special event.
     EncounterEndFormat, "EncounterEndBuilder" {
@@ -235,6 +254,7 @@ formats! {
     }
     classic: [CLASSIC => V9]
     retail: [RETAIL_10_1_0 => V20]
+    forever: [FOREVER_1_60_1 => V20]
 
     /// The `ENCOUNTER_START` special event.
     EncounterStartFormat, "EncounterStartBuilder" {
@@ -243,6 +263,7 @@ formats! {
     }
     classic: [CLASSIC => V9]
     retail: [RETAIL_10_1_0 => V20]
+    forever: [FOREVER_1_60_1 => V20]
 
     /// The `ENVIRONMENTAL_DAMAGE` special event.
     EnvironmentalDamageFormat, "EnvironmentalDamageBuilder" {
@@ -253,6 +274,7 @@ formats! {
     }
     classic: [CLASSIC => V9, CLASSIC_SOD_1_15_5 => V9SoD]
     retail: [RETAIL_10_1_0 => V20, RETAIL_11_0_5 => V22]
+    forever: [FOREVER_1_60_1 => V22]
 
     /// The `SPELL_ABSORBED` special event.
     SpellAbsorbedFormat, "SpellAbsorbedBuilder" {
@@ -261,6 +283,7 @@ formats! {
     }
     classic: [CLASSIC => V9]
     retail: [RETAIL_10_1_0 => V20]
+    forever: [FOREVER_1_60_1 => V20]
 
     /// The `SPELL_ABSORBED_SUPPORT` special event.
     SpellAbsorbedSupportFormat, "SpellAbsorbedSupportBuilder" {
@@ -269,4 +292,5 @@ formats! {
     }
     classic: [CLASSIC => V9]
     retail: [RETAIL_10_1_0 => V20]
+    forever: [FOREVER_1_60_1 => V20]
 }

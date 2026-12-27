@@ -678,6 +678,7 @@ special_event_formats! {
         V9SoD => ("V9SoD", 31, 0),
         V21 => ("V21", 32, 0),
         V22 => ("V22", 33, 0),
+        V22Forever => ("V22Forever", 33, 0),
     }
     DamageShieldFormat, "DamageShield" {
         V9 => ("V9", 37, 0),
@@ -836,7 +837,7 @@ pub struct CombatantInfo<'a> {
     pub agility: i64,
     pub stamina: i64,
     pub intellect: i64,
-    /// Only the `V9SoD` format logs it; 0 otherwise.
+    /// Only the `V9SoD` and `V22Forever` formats log it; 0 otherwise.
     pub spirit: i64,
     pub dodge: i64,
     pub parry: i64,
@@ -891,20 +892,24 @@ impl<'a> CombatantInfo<'a> {
         let mut int = || int_cast(next());
         let (faction, strength, agility, stamina, intellect) = (int(), int(), int(), int(), int());
         let spirit = match format {
-            CombatantInfoFormat::V9SoD => int(),
+            CombatantInfoFormat::V9SoD | CombatantInfoFormat::V22Forever => int(),
             CombatantInfoFormat::V21 | CombatantInfoFormat::V22 => 0,
         };
         let (dodge, parry, block) = (int(), int(), int());
         let unknown1 = match format {
             CombatantInfoFormat::V22 => int(),
-            CombatantInfoFormat::V9SoD | CombatantInfoFormat::V21 => 0,
+            CombatantInfoFormat::V9SoD
+            | CombatantInfoFormat::V21
+            | CombatantInfoFormat::V22Forever => 0,
         };
         let (crit_melee, crit_ranged, crit_spell, speed, lifesteal) =
             (int(), int(), int(), int(), int());
         let (haste_melee, haste_ranged, haste_spell, avoidance) = (int(), int(), int(), int());
         let mastery = match format {
             CombatantInfoFormat::V9SoD => 0,
-            CombatantInfoFormat::V21 | CombatantInfoFormat::V22 => int(),
+            CombatantInfoFormat::V21
+            | CombatantInfoFormat::V22
+            | CombatantInfoFormat::V22Forever => int(),
         };
         let (versatility_damage_done, versatility_healing_done, versatility_damage_taken) =
             (int(), int(), int());
@@ -918,7 +923,9 @@ impl<'a> CombatantInfo<'a> {
         let trailing = |offset: usize| int_cast(parameters[bracketed_start + 4 + offset]);
         let tier = match format {
             CombatantInfoFormat::V9SoD => 0,
-            CombatantInfoFormat::V21 | CombatantInfoFormat::V22 => trailing(3),
+            CombatantInfoFormat::V21
+            | CombatantInfoFormat::V22
+            | CombatantInfoFormat::V22Forever => trailing(3),
         };
 
         Ok(CombatantInfo {

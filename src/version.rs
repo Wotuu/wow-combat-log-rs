@@ -25,6 +25,7 @@ impl CombatLogVersion {
     pub const RETAIL_12_1_5: i64 = 22_012_001_005;
     pub const RETAIL_12_1_7: i64 = 22_012_001_007;
     pub const RETAIL_12_2_0: i64 = 22_012_002_000;
+    pub const FOREVER_1_60_1: i64 = 22_001_060_001;
 
     /// Every registered Retail version and its registry id, in registration order.
     pub const RETAIL_ALL: &'static [(i64, u32)] = &[
@@ -65,6 +66,7 @@ impl CombatLogVersion {
         (Self::RETAIL_12_1_5, 17),
         (Self::RETAIL_12_1_7, 18),
         (Self::RETAIL_12_2_0, 19),
+        (Self::FOREVER_1_60_1, 20),
     ];
 
     /// The last registered Retail version: what a line is parsed with when no version is given.
@@ -95,18 +97,29 @@ impl CombatLogVersion {
 pub enum CombatLogLineage {
     Classic,
     Retail,
+    Forever,
 }
 
 impl CombatLogLineage {
     /// Every lineage, in declaration order.
-    pub const ALL: [CombatLogLineage; 2] = [CombatLogLineage::Classic, CombatLogLineage::Retail];
+    pub const ALL: [CombatLogLineage; 3] = [
+        CombatLogLineage::Classic,
+        CombatLogLineage::Retail,
+        CombatLogLineage::Forever,
+    ];
 
     /// Classic clients write combat log version 9, Retail clients 20 and up.
     const FIRST_RETAIL_COMBAT_LOG_VERSION_NUMBER: i64 = 10;
 
+    /// WoW: Forever (project id 18) writes the combat log version number of Retail with a 1.x
+    /// build. Classic Era builds are 1.x too, but those write combat log version 9.
+    const FOREVER_MAJOR_VERSION: i64 = 1;
+
     pub fn from_combat_log_version(combat_log_version: i64) -> Self {
         if combat_log_version / 1_000_000_000 < Self::FIRST_RETAIL_COMBAT_LOG_VERSION_NUMBER {
             CombatLogLineage::Classic
+        } else if combat_log_version / 1_000_000 % 1_000 == Self::FOREVER_MAJOR_VERSION {
+            CombatLogLineage::Forever
         } else {
             CombatLogLineage::Retail
         }
@@ -117,6 +130,7 @@ impl CombatLogLineage {
         match self {
             CombatLogLineage::Classic => "classic",
             CombatLogLineage::Retail => "retail",
+            CombatLogLineage::Forever => "forever",
         }
     }
 
@@ -124,6 +138,7 @@ impl CombatLogLineage {
         match self {
             CombatLogLineage::Classic => CombatLogVersion::CLASSIC,
             CombatLogLineage::Retail => CombatLogVersion::RETAIL_10_1_0,
+            CombatLogLineage::Forever => CombatLogVersion::FOREVER_1_60_1,
         }
     }
 }

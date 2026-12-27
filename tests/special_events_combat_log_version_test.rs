@@ -39,6 +39,10 @@ fn get_version_long_given_combat_log_version_event_returns_correct_version_long(
             "12/6/2026 19:04:46.7780  COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,12.2.0,PROJECT_ID,1",
             CombatLogVersion::RETAIL_12_2_0,
         ),
+        (
+            "1/2/2026 12:00:00.000-5  COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,1.60.1,PROJECT_ID,18",
+            CombatLogVersion::FOREVER_1_60_1,
+        ),
     ];
 
     for (line, expected_version_long) in rows {

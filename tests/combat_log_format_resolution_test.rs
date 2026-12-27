@@ -75,6 +75,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "AdvancedDataV22",
         ),
         (
+            "AdvancedDataBuilder FOREVER_1_60_1",
+            "AdvancedData",
+            CombatLogVersion::FOREVER_1_60_1,
+            "AdvancedDataV22",
+        ),
+        (
             "AuraAppliedBuilder CLASSIC",
             "AuraApplied",
             CombatLogVersion::CLASSIC,
@@ -108,6 +114,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "AuraAppliedBuilder RETAIL_12_1_0",
             "AuraApplied",
             CombatLogVersion::RETAIL_12_1_0,
+            "AuraAppliedV22_1",
+        ),
+        (
+            "AuraAppliedBuilder FOREVER_1_60_1",
+            "AuraApplied",
+            CombatLogVersion::FOREVER_1_60_1,
             "AuraAppliedV22_1",
         ),
         (
@@ -147,6 +159,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "AuraRemovedV22_1",
         ),
         (
+            "AuraRemovedBuilder FOREVER_1_60_1",
+            "AuraRemoved",
+            CombatLogVersion::FOREVER_1_60_1,
+            "AuraRemovedV22_1",
+        ),
+        (
             "DamageLandedSupportBuilder CLASSIC",
             "DamageLandedSupport",
             CombatLogVersion::CLASSIC,
@@ -180,6 +198,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "DamageLandedSupportBuilder RETAIL_12_1_0",
             "DamageLandedSupport",
             CombatLogVersion::RETAIL_12_1_0,
+            "DamageLandedSupportV22",
+        ),
+        (
+            "DamageLandedSupportBuilder FOREVER_1_60_1",
+            "DamageLandedSupport",
+            CombatLogVersion::FOREVER_1_60_1,
             "DamageLandedSupportV22",
         ),
         (
@@ -219,6 +243,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "DamageLandedV22",
         ),
         (
+            "DamageLandedBuilder FOREVER_1_60_1",
+            "DamageLanded",
+            CombatLogVersion::FOREVER_1_60_1,
+            "DamageLandedV22",
+        ),
+        (
             "DamageSupportBuilder CLASSIC",
             "DamageSupport",
             CombatLogVersion::CLASSIC,
@@ -252,6 +282,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "DamageSupportBuilder RETAIL_12_1_0",
             "DamageSupport",
             CombatLogVersion::RETAIL_12_1_0,
+            "DamageSupportV22",
+        ),
+        (
+            "DamageSupportBuilder FOREVER_1_60_1",
+            "DamageSupport",
+            CombatLogVersion::FOREVER_1_60_1,
             "DamageSupportV22",
         ),
         (
@@ -297,6 +333,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "DamageV22",
         ),
         (
+            "DamageBuilder FOREVER_1_60_1",
+            "Damage",
+            CombatLogVersion::FOREVER_1_60_1,
+            "DamageV22",
+        ),
+        (
             "EnergizeBuilder CLASSIC",
             "Energize",
             CombatLogVersion::CLASSIC,
@@ -336,6 +378,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "EnergizeBuilder RETAIL_12_1_0",
             "Energize",
             CombatLogVersion::RETAIL_12_1_0,
+            "EnergizeV22",
+        ),
+        (
+            "EnergizeBuilder FOREVER_1_60_1",
+            "Energize",
+            CombatLogVersion::FOREVER_1_60_1,
             "EnergizeV22",
         ),
         (
@@ -381,6 +429,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "MissedV22",
         ),
         (
+            "MissedBuilder FOREVER_1_60_1",
+            "Missed",
+            CombatLogVersion::FOREVER_1_60_1,
+            "MissedV22",
+        ),
+        (
             "CombatantInfoBuilder CLASSIC",
             "CombatantInfo",
             CombatLogVersion::CLASSIC,
@@ -423,6 +477,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "CombatantInfoV22",
         ),
         (
+            "CombatantInfoBuilder FOREVER_1_60_1",
+            "CombatantInfo",
+            CombatLogVersion::FOREVER_1_60_1,
+            "CombatantInfoV22Forever",
+        ),
+        (
             "DamageShieldMissedBuilder CLASSIC",
             "DamageShieldMissed",
             CombatLogVersion::CLASSIC,
@@ -450,6 +510,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "DamageShieldMissedBuilder RETAIL_12_1_0",
             "DamageShieldMissed",
             CombatLogVersion::RETAIL_12_1_0,
+            "DamageShieldMissedV20",
+        ),
+        (
+            "DamageShieldMissedBuilder FOREVER_1_60_1",
+            "DamageShieldMissed",
+            CombatLogVersion::FOREVER_1_60_1,
             "DamageShieldMissedV20",
         ),
         (
@@ -495,6 +561,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "DamageShieldV22",
         ),
         (
+            "DamageShieldBuilder FOREVER_1_60_1",
+            "DamageShield",
+            CombatLogVersion::FOREVER_1_60_1,
+            "DamageShieldV22",
+        ),
+        (
             "DamageSplitBuilder CLASSIC",
             "DamageSplit",
             CombatLogVersion::CLASSIC,
@@ -537,6 +609,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "DamageSplitV22",
         ),
         (
+            "DamageSplitBuilder FOREVER_1_60_1",
+            "DamageSplit",
+            CombatLogVersion::FOREVER_1_60_1,
+            "DamageSplitV22",
+        ),
+        (
             "EncounterEndBuilder CLASSIC",
             "EncounterEnd",
             CombatLogVersion::CLASSIC,
@@ -561,6 +639,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "EncounterEndV20",
         ),
         (
+            "EncounterEndBuilder FOREVER_1_60_1",
+            "EncounterEnd",
+            CombatLogVersion::FOREVER_1_60_1,
+            "EncounterEndV20",
+        ),
+        (
             "EncounterStartBuilder CLASSIC",
             "EncounterStart",
             CombatLogVersion::CLASSIC,
@@ -582,6 +666,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "EncounterStartBuilder RETAIL_12_1_0",
             "EncounterStart",
             CombatLogVersion::RETAIL_12_1_0,
+            "EncounterStartV20",
+        ),
+        (
+            "EncounterStartBuilder FOREVER_1_60_1",
+            "EncounterStart",
+            CombatLogVersion::FOREVER_1_60_1,
             "EncounterStartV20",
         ),
         (
@@ -627,6 +717,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "EnvironmentalDamageV22",
         ),
         (
+            "EnvironmentalDamageBuilder FOREVER_1_60_1",
+            "EnvironmentalDamage",
+            CombatLogVersion::FOREVER_1_60_1,
+            "EnvironmentalDamageV22",
+        ),
+        (
             "SpellAbsorbedSupportBuilder CLASSIC",
             "SpellAbsorbedSupport",
             CombatLogVersion::CLASSIC,
@@ -651,6 +747,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "SpellAbsorbedSupportV20",
         ),
         (
+            "SpellAbsorbedSupportBuilder FOREVER_1_60_1",
+            "SpellAbsorbedSupport",
+            CombatLogVersion::FOREVER_1_60_1,
+            "SpellAbsorbedSupportV20",
+        ),
+        (
             "SpellAbsorbedBuilder CLASSIC",
             "SpellAbsorbed",
             CombatLogVersion::CLASSIC,
@@ -672,6 +774,12 @@ fn resolve_class_name_given_a_registered_version_around_a_format_change_returns_
             "SpellAbsorbedBuilder RETAIL_12_1_0",
             "SpellAbsorbed",
             CombatLogVersion::RETAIL_12_1_0,
+            "SpellAbsorbedV20",
+        ),
+        (
+            "SpellAbsorbedBuilder FOREVER_1_60_1",
+            "SpellAbsorbed",
+            CombatLogVersion::FOREVER_1_60_1,
             "SpellAbsorbedV20",
         ),
     ];
