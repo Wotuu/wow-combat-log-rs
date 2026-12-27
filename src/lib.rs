@@ -8,10 +8,13 @@ pub mod entry;
 pub mod error;
 pub mod event;
 pub mod format;
+#[cfg(test)]
+mod generated;
 pub mod generic_data;
 pub mod guid;
 mod php;
 pub mod prefix;
+mod scan;
 pub mod special;
 pub mod string_parser;
 pub mod suffix;
