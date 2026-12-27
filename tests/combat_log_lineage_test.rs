@@ -38,6 +38,21 @@ fn from_combat_log_version_given_a_combat_log_version_returns_its_lineage() {
             19_009_002_007,
             CombatLogLineage::Retail,
         ),
+        (
+            "forever 1.60.1",
+            CombatLogVersion::FOREVER_1_60_1,
+            CombatLogLineage::Forever,
+        ),
+        (
+            "unregistered forever",
+            23_001_061_000,
+            CombatLogLineage::Forever,
+        ),
+        (
+            "classic era 1.60.1",
+            9_001_060_001,
+            CombatLogLineage::Classic,
+        ),
     ];
 
     for (name, combat_log_version, expected_lineage) in cases {
@@ -62,6 +77,13 @@ fn is_supported_given_a_combat_log_version_returns_whether_its_lineage_can_parse
             false,
         ),
         ("shadowlands retail", 19_009_002_007, false),
+        ("oldest forever", CombatLogVersion::FOREVER_1_60_1, true),
+        ("unregistered newer forever", 22_001_061_000, true),
+        (
+            "forever too old to support",
+            CombatLogVersion::FOREVER_1_60_1 - 1,
+            false,
+        ),
     ];
 
     for (name, combat_log_version, expected_supported) in cases {
