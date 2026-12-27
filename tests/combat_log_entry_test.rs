@@ -1,5 +1,5 @@
 use wow_combat_log::timestamp::{DATE_FORMATS, matches_date_format};
-use wow_combat_log::{CombatLogEntry, CombatLogVersion};
+use wow_combat_log::{CombatLogEntry, CombatLogVersion, Error};
 
 #[test]
 fn parse_timestamp_should_match_at_most_one_date_format_given_timestamp_tail() {
@@ -192,4 +192,118 @@ fn parse_event_given_a_white_list_excluding_an_already_parsed_event_returns_the_
             .map(|event| event.class_name()),
         Some("ZoneChange")
     );
+}
+
+/// The timestamp of a line that starts with `timestamp`, as PHP's `Y-m-d H:i:s.u` writes it.
+fn parse_timestamp(timestamp: &str) -> Result<String, Error> {
+    let line = format!(r#"{timestamp}  ZONE_CHANGE,2526,"Algeth'ar Academy",23"#);
+    let mut combat_log_entry = CombatLogEntry::new(&line);
+    combat_log_entry.parse_event(&[], None)?;
+    let parsed = combat_log_entry
+        .parsed_timestamp()
+        .expect("The line has no timestamp");
+
+    Ok(format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}000",
+        parsed.year(),
+        parsed.month(),
+        parsed.day(),
+        parsed.hour(),
+        parsed.minute(),
+        parsed.second(),
+        parsed.millisecond()
+    ))
+}
+
+#[test]
+fn parse_event_given_an_earlier_line_returns_the_timestamp_of_the_line_itself() {
+    let cases = [
+        (
+            "same second",
+            "3/25/2026 10:36:28.9051",
+            "3/25/2026 10:36:28.0421",
+            "2026-03-25 10:36:28.042000",
+        ),
+        (
+            "same second, no milliseconds",
+            "3/25/2026 10:36:28.9051",
+            "3/25/2026 10:36:28.0001",
+            "2026-03-25 10:36:28.000000",
+        ),
+        (
+            "same second, one digit of milliseconds",
+            "3/25/2026 10:36:28.905-4",
+            "3/25/2026 10:36:28.9-4",
+            "2026-03-25 10:36:28.900000",
+        ),
+        (
+            "same second, two digits of milliseconds",
+            "3/25/2026 10:36:28.905-4",
+            "3/25/2026 10:36:28.94-4",
+            "2026-03-25 10:36:28.940000",
+        ),
+        (
+            "same second, other utc offset",
+            "3/25/2026 10:36:28.9051",
+            "3/25/2026 10:36:28.042-10",
+            "2026-03-25 10:36:28.042000",
+        ),
+        (
+            "next second",
+            "3/25/2026 10:36:28.9051",
+            "3/25/2026 10:36:29.0421",
+            "2026-03-25 10:36:29.042000",
+        ),
+        (
+            "same time on another day",
+            "3/25/2026 10:36:28.9051",
+            "3/26/2026 10:36:28.0421",
+            "2026-03-26 10:36:28.042000",
+        ),
+        (
+            "same second, a day the month has not got",
+            "2/30/2024 21:20:10.9411",
+            "2/30/2024 21:20:10.0421",
+            "2024-03-01 21:20:10.042000",
+        ),
+    ];
+
+    for (name, earlier_timestamp, timestamp, expected) in cases {
+        // Arrange
+        parse_timestamp(earlier_timestamp).expect(name);
+
+        // Act
+        let result = parse_timestamp(timestamp);
+
+        // Assert
+        assert_eq!(result.as_deref(), Ok(expected), "{name}");
+    }
+}
+
+#[test]
+fn parse_event_given_an_invalid_timestamp_after_a_valid_one_throws_invalid_argument_exception() {
+    let cases = [
+        ("no utc offset", "3/25/2026 10:36:28.941"),
+        ("utc offset out of range", "3/25/2026 10:36:28.94115"),
+        (
+            "one digit of seconds, the other in the utc offset",
+            "3/25/2026 10:36:2.94181",
+        ),
+    ];
+
+    for (name, timestamp) in cases {
+        // Arrange
+        parse_timestamp("3/25/2026 10:36:28.9411").expect(name);
+
+        // Act
+        let error = parse_timestamp(timestamp).expect_err(name);
+
+        // Assert
+        assert_eq!(error.php_class(), "InvalidArgumentException", "{name}");
+        assert_eq!(
+            error.to_string(),
+            format!("Unable to parse datetime: {timestamp}"),
+            "{name}"
+        );
+    }
 }

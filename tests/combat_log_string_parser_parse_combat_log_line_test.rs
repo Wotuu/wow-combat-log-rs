@@ -122,6 +122,63 @@ fn parse_combat_log_line_given_line_should_parse_correctly() {
         ),
         ("Quoted Empty Last Value", r#"a,"""#, vec!["a", ""]),
         (
+            "Quoted Names With Spaces, Brackets And Parentheses",
+            r#"SPELL_DAMAGE,"Some Body-Realm-EU",0x511,"Bolt (Rank 1) [x]",-1.5,nil"#,
+            vec![
+                "SPELL_DAMAGE",
+                "Some Body-Realm-EU",
+                "0x511",
+                "Bolt (Rank 1) [x]",
+                "-1.5",
+                "nil",
+            ],
+        ),
+        (
+            "Whitespace Inside Quotes Is Kept",
+            r#"a," b ",c"#,
+            vec!["a", " b ", "c"],
+        ),
+        (
+            "Whitespace Around Quotes Is Trimmed",
+            r#"a, "b" ,c"#,
+            vec!["a", "b", "c"],
+        ),
+        (
+            "Nul Bytes Around Values Are Trimmed",
+            "a,\0b\0,c",
+            vec!["a", "b", "c"],
+        ),
+        (
+            "Newline After The Last Value Is Trimmed",
+            "a,b\n",
+            vec!["a", "b"],
+        ),
+        (
+            "Quoted Empty Value Between Values",
+            r#"a,"",b"#,
+            vec!["a", "", "b"],
+        ),
+        (
+            "Trailing Separator After A Quoted Value",
+            r#"a,"b","#,
+            vec!["a", "b"],
+        ),
+        (
+            "Quotes Inside A Value Are Kept",
+            r#"a,b"c"d,e"#,
+            vec!["a", r#"b"c"d"#, "e"],
+        ),
+        (
+            "Text After A Closing Quote Stays In The Value",
+            r#"a,"b"c,d"#,
+            vec!["a", r#"b"c"#, "d"],
+        ),
+        (
+            "Parentheses In An Unquoted Value",
+            "a,b(1,2),c",
+            vec!["a", "b(1,2)", "c"],
+        ),
+        (
             "Nested Parentheses Outside Brackets",
             "((1,2),3),4",
             vec!["((1,2),3)", "4"],
@@ -176,6 +233,16 @@ fn parse_combat_log_line_given_invalid_line_should_throw_invalid_argument_except
             "Malformed Input (Unescaped Quote After An Escaped One)",
             r#"a,\"b",c"#,
             r#"Unbalanced quotes in string a,\"b",c"#,
+        ),
+        (
+            "Malformed Input (Unbalanced Quote At The End Of A Value)",
+            r#"a,b",c"#,
+            r#"Unbalanced quotes in string a,b",c"#,
+        ),
+        (
+            "Malformed Input (Quoted Value Ending In An Escaped Quote)",
+            r#"a,"b\",c"#,
+            r#"Unbalanced quotes in string a,"b\",c"#,
         ),
         (
             "Malformed Input (Line Ending In An Unbalanced Bracket)",
