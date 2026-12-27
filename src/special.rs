@@ -646,11 +646,21 @@ pub trait SpecialEventFormat: Format {
 
     /// The most parameters the format takes, and how many of those are optional.
     fn parameter_count(self) -> (usize, usize);
+
+    /// The parameter count of a line without the advanced data block, which is how a line is
+    /// written with advanced logging off in the game's settings. `None` when the event never has
+    /// that block.
+    fn parameter_count_without_advanced_data(self) -> Option<usize> {
+        None
+    }
 }
 
 macro_rules! special_event_formats {
     ($($format:ident, $directory:literal {
-        $($variant:ident => ($version:literal, $parameter_count:literal, $optional:literal)),+ $(,)?
+        $($variant:ident => (
+            $version:literal, $parameter_count:literal, $optional:literal
+            $(, without_advanced_data: $without_advanced_data:literal)?
+        )),+ $(,)?
     })+) => {
         $(
             impl SpecialEventFormat for $format {
@@ -668,6 +678,12 @@ macro_rules! special_event_formats {
                         $($format::$variant => ($parameter_count, $optional)),+
                     }
                 }
+
+                fn parameter_count_without_advanced_data(self) -> Option<usize> {
+                    match self {
+                        $($format::$variant => None$(.or(Some($without_advanced_data)))?),+
+                    }
+                }
             }
         )+
     };
@@ -681,19 +697,19 @@ special_event_formats! {
         V22Forever => ("V22Forever", 33, 0),
     }
     DamageShieldFormat, "DamageShield" {
-        V9 => ("V9", 37, 0),
-        V9SoD => ("V9SoD", 40, 0),
-        V20 => ("V20", 38, 0),
-        V22 => ("V22", 41, 0),
+        V9 => ("V9", 37, 0, without_advanced_data: 21),
+        V9SoD => ("V9SoD", 40, 0, without_advanced_data: 22),
+        V20 => ("V20", 38, 0, without_advanced_data: 21),
+        V22 => ("V22", 41, 0, without_advanced_data: 22),
     }
     DamageShieldMissedFormat, "DamageShieldMissed" {
         V9 => ("V9", 14, 0),
         V20 => ("V20", 15, 1),
     }
     DamageSplitFormat, "DamageSplit" {
-        V9SoD => ("V9SoD", 40, 0),
-        V20 => ("V20", 38, 0),
-        V22 => ("V22", 41, 0),
+        V9SoD => ("V9SoD", 40, 0, without_advanced_data: 22),
+        V20 => ("V20", 38, 0, without_advanced_data: 21),
+        V22 => ("V22", 41, 0, without_advanced_data: 22),
     }
     EncounterEndFormat, "EncounterEnd" {
         V9 => ("V9", 5, 0),
@@ -704,10 +720,10 @@ special_event_formats! {
         V20 => ("V20", 5, 0),
     }
     EnvironmentalDamageFormat, "EnvironmentalDamage" {
-        V9 => ("V9", 35, 0),
-        V9SoD => ("V9SoD", 37, 0),
-        V20 => ("V20", 36, 0),
-        V22 => ("V22", 38, 0),
+        V9 => ("V9", 35, 0, without_advanced_data: 19),
+        V9SoD => ("V9SoD", 37, 0, without_advanced_data: 19),
+        V20 => ("V20", 36, 0, without_advanced_data: 19),
+        V22 => ("V22", 38, 0, without_advanced_data: 19),
     }
     SpellAbsorbedFormat, "SpellAbsorbed" {
         V9 => ("V9", 20, 3),
@@ -720,6 +736,10 @@ special_event_formats! {
 }
 
 fn validate_format<F: SpecialEventFormat>(format: F, parameters: &[&str]) -> Result<(), Error> {
+    if format.parameter_count_without_advanced_data() == Some(parameters.len()) {
+        return Ok(());
+    }
+
     let (parameter_count, optional_parameter_count) = format.parameter_count();
 
     validate(
