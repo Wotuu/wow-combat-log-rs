@@ -38,3 +38,25 @@ pub(crate) fn random_strings(
         (0..length).map(|_| pieces[below(pieces.len())]).collect()
     })
 }
+
+/// `value` with one character removed, replaced or inserted, in every way with a few characters
+/// that mean something in a number or a timestamp, and some that never do.
+pub(crate) fn with_one_change(value: &str) -> impl Iterator<Item = String> {
+    const CHARACTERS: [&str; 16] = [
+        "", "0", "1", "9", "/", ":", ".", "-", "+", " ", "\t", "\0", ",", "e", "x", "é",
+    ];
+
+    let characters: Vec<char> = value.chars().collect();
+    (0..=characters.len()).flat_map(move |index| {
+        let before: String = characters[..index].iter().collect();
+        let from: String = characters[index..].iter().collect();
+        let after: String = characters[index..].iter().skip(1).collect();
+
+        CHARACTERS.into_iter().flat_map(move |character| {
+            [
+                format!("{before}{character}{after}"),
+                format!("{before}{character}{from}"),
+            ]
+        })
+    })
+}
