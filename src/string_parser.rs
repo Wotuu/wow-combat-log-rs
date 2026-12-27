@@ -18,11 +18,14 @@ fn is_php_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\x0B' | b'\x0C')
 }
 
+/// Room for the fields of every event but `COMBATANT_INFO`, so a line allocates once.
+const FIELD_CAPACITY: usize = 48;
+
 /// Splits a line on the commas outside quotes, brackets and parentheses. Values are trimmed of
 /// whitespace and then of surrounding double quotes; an empty last value is dropped.
 pub fn parse_combat_log_line(line: &str) -> Result<Vec<&str>, Error> {
     let bytes = line.as_bytes();
-    let mut result = Vec::new();
+    let mut result = Vec::with_capacity(FIELD_CAPACITY);
     let mut current: Option<(usize, usize)> = None;
     let mut bracket_level: i64 = 0;
     let mut parenthesis_level: i64 = 0;

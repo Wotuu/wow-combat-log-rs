@@ -62,15 +62,14 @@ impl<'a> CombatLogEntry<'a> {
                 .any(|name| !name.is_empty() && event_data.starts_with(name));
 
         if may_parse_event {
-            let mut parameters = parse_combat_log_line(event_data)?;
-            let event_name = if parameters.is_empty() {
-                ""
-            } else {
-                parameters.remove(0)
+            let fields = parse_combat_log_line(event_data)?;
+            let (event_name, parameters) = match fields.split_first() {
+                Some((&event_name, parameters)) => (event_name, parameters),
+                None => ("", [].as_slice()),
             };
 
             let base = BaseEvent::new(combat_log_version, timestamp, event_name, self.raw_event);
-            self.parsed_event = Some(Event::create(base, parameters)?);
+            self.parsed_event = Some(Event::from_parameters(base, parameters)?);
         }
 
         Ok(self.parsed_event.as_ref())

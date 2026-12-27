@@ -159,6 +159,14 @@ impl<'a> Event<'a> {
     /// The special event for a name in [`SPECIAL_EVENT_ALL`], a combat event for any other name:
     /// `CombatLogEntry::parseEvent()` after the line is split, or a PHP builder's `create()`.
     pub fn create(base: BaseEvent<'a>, parameters: Vec<&'a str>) -> Result<Self, Error> {
+        Self::from_parameters(base, &parameters)
+    }
+
+    /// [`Event::create`] without taking the parameters: only an [`Unparsed`] event keeps them.
+    pub(crate) fn from_parameters(
+        base: BaseEvent<'a>,
+        parameters: &[&'a str],
+    ) -> Result<Self, Error> {
         let version = base.combat_log_version;
         let raw_event = base.raw_event;
         macro_rules! special {
@@ -166,7 +174,7 @@ impl<'a> Event<'a> {
                 SpecialEvent { base, data: $data }
             };
         }
-        let p = parameters.as_slice();
+        let p = parameters;
 
         let event_name = base.event_name;
         Ok(match event_name {
@@ -219,15 +227,15 @@ impl<'a> Event<'a> {
             }
             "RIO_LOG_VERSION" => Event::RioLogVersion(special!(RioLogVersion::from_parameters(p)?)),
             "DAMAGE_SHIELD_MISSED" => Event::DamageShieldMissed(special!(
-                Unparsed::from_parameters(Format::resolve(version)?, parameters)?,
+                Unparsed::from_parameters(Format::resolve(version)?, p.to_vec())?,
             )),
             "DAMAGE_SHIELD" => Event::DamageShield(special!(Unparsed::from_parameters(
                 Format::resolve(version)?,
-                parameters,
+                p.to_vec(),
             )?)),
             "DAMAGE_SPLIT" => Event::DamageSplit(special!(Unparsed::from_parameters(
                 Format::resolve(version)?,
-                parameters,
+                p.to_vec(),
             )?)),
             "ENCOUNTER_START" => Event::EncounterStart(special!(EncounterStart::from_parameters(
                 Format::resolve(version)?,
@@ -238,14 +246,14 @@ impl<'a> Event<'a> {
                 p,
             )?)),
             "SPELL_ABSORBED_SUPPORT" => Event::SpellAbsorbedSupport(special!(
-                Unparsed::from_parameters(Format::resolve(version)?, parameters)?,
+                Unparsed::from_parameters(Format::resolve(version)?, p.to_vec())?,
             )),
             "SPELL_ABSORBED" => Event::SpellAbsorbed(special!(Unparsed::from_parameters(
                 Format::resolve(version)?,
-                parameters,
+                p.to_vec(),
             )?)),
             "ENVIRONMENTAL_DAMAGE" => Event::EnvironmentalDamage(special!(
-                Unparsed::from_parameters(Format::resolve(version)?, parameters)?,
+                Unparsed::from_parameters(Format::resolve(version)?, p.to_vec())?,
             )),
             "COMBATANT_INFO" => Event::CombatantInfo(special!(CombatantInfo::from_parameters(
                 Format::resolve(version)?,
@@ -260,7 +268,7 @@ impl<'a> Event<'a> {
     /// The generic data, prefix, advanced data and suffix each take their share of the parameters
     /// in that order, and each is resolved and validated before the next one is looked up, as in
     /// `CombatLogEvent::setParameters()`.
-    fn create_combat(base: BaseEvent<'a>, parameters: Vec<&'a str>) -> Result<Self, Error> {
+    fn create_combat(base: BaseEvent<'a>, parameters: &[&'a str]) -> Result<Self, Error> {
         let version = base.combat_log_version;
         let slice = |offset: usize, length: Option<usize>| {
             let start = offset.min(parameters.len());
