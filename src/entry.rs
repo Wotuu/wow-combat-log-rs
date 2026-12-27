@@ -44,16 +44,22 @@ impl<'a> CombatLogEntry<'a> {
     ) -> Result<Option<&Event<'a>>, Error> {
         let combat_log_version = combat_log_version.unwrap_or_else(CombatLogVersion::latest_retail);
 
-        let Some((timestamp, event_data)) = split_line(self.raw_event) else {
-            if !RAW_EVENT_IGNORE.contains(&php_trim(self.raw_event)) {
-                return Err(Error::UnparsableEvent(self.raw_event.to_string()));
+        let (timestamp, event_data) = match Timestamp::split_from_line(self.raw_event) {
+            Some(split) => split,
+            None => {
+                let Some((timestamp, event_data)) = split_line(self.raw_event) else {
+                    if !RAW_EVENT_IGNORE.contains(&php_trim(self.raw_event)) {
+                        return Err(Error::UnparsableEvent(self.raw_event.to_string()));
+                    }
+
+                    return Ok(None);
+                };
+                let timestamp = Timestamp::parse(timestamp)
+                    .ok_or_else(|| Error::UnparsableTimestamp(timestamp.to_string()))?;
+
+                (timestamp, event_data)
             }
-
-            return Ok(None);
         };
-
-        let timestamp = Timestamp::parse(timestamp)
-            .ok_or_else(|| Error::UnparsableTimestamp(timestamp.to_string()))?;
         self.parsed_timestamp = Some(timestamp);
 
         let may_parse_event = event_white_list.is_empty()
@@ -62,15 +68,14 @@ impl<'a> CombatLogEntry<'a> {
                 .any(|name| !name.is_empty() && event_data.starts_with(name));
 
         if may_parse_event {
-            let mut parameters = parse_combat_log_line(event_data)?;
-            let event_name = if parameters.is_empty() {
-                ""
-            } else {
-                parameters.remove(0)
+            let fields = parse_combat_log_line(event_data)?;
+            let (event_name, parameters) = match fields.split_first() {
+                Some((&event_name, parameters)) => (event_name, parameters),
+                None => ("", [].as_slice()),
             };
 
             let base = BaseEvent::new(combat_log_version, timestamp, event_name, self.raw_event);
-            self.parsed_event = Some(Event::create(base, parameters)?);
+            self.parsed_event = Some(Event::from_parameters(base, parameters)?);
         }
 
         Ok(self.parsed_event.as_ref())

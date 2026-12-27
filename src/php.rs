@@ -73,9 +73,64 @@ fn is_whitespace(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\x0B' | b'\x0C')
 }
 
+/// The most digits that fit in an `f64` whatever they are.
+const MAX_EXACT_DIGITS: usize = 15;
+
+const POWERS_OF_TEN: [f64; MAX_EXACT_DIGITS] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14,
+];
+
+/// The number `value` is when it is nothing but an optional `-` and up to 15 digits, with at most
+/// one `.` between them: nearly every number in a log. `None` for any other string, numeric or
+/// not.
+///
+/// The digits and the power of ten are both exact as an `f64`, so dividing them rounds once, to
+/// the value nearest to the decimal, which is what parsing the string returns.
+#[inline]
+fn plain_number(value: &str) -> Option<Number> {
+    let bytes = value.as_bytes();
+    let (is_negative, unsigned) = match bytes {
+        [b'-', unsigned @ ..] => (true, unsigned),
+        unsigned => (false, unsigned),
+    };
+    if unsigned.is_empty() || unsigned.len() > MAX_EXACT_DIGITS + 1 {
+        return None;
+    }
+
+    let mut digits: i64 = 0;
+    let mut fraction_start = None;
+    for (index, &byte) in unsigned.iter().enumerate() {
+        if byte.is_ascii_digit() {
+            digits = digits * 10 + i64::from(byte - b'0');
+        } else if byte == b'.' && fraction_start.is_none() && index > 0 {
+            fraction_start = Some(index + 1);
+        } else {
+            return None;
+        }
+    }
+
+    match fraction_start.map(|start| unsigned.len() - start) {
+        None => Some(Number::Int(if is_negative { -digits } else { digits })),
+        Some(0) => None,
+        Some(fraction_digits) => {
+            let float = digits as f64 / POWERS_OF_TEN[fraction_digits];
+            Some(Number::Float(if is_negative { -float } else { float }))
+        }
+    }
+}
+
 /// The numeric prefix of `value` after leading whitespace, as PHP's `is_numeric_string` reads it,
 /// and whether only whitespace follows it. `None` when `value` does not start with a number.
+#[inline]
 fn leading_number(value: &str) -> Option<(Number, bool)> {
+    match plain_number(value) {
+        Some(number) => Some((number, true)),
+        None => any_leading_number(value),
+    }
+}
+
+/// [`leading_number`] of any string.
+fn any_leading_number(value: &str) -> Option<(Number, bool)> {
     let bytes = value.as_bytes();
     let digits_from = |mut index: usize| {
         while index < bytes.len() && bytes[index].is_ascii_digit() {
@@ -311,6 +366,115 @@ pub(crate) fn validate_parameter_count(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generated::{all_strings, random_strings, with_one_change};
+
+    /// The bits of a float too, which tell `-0.0` from `0.0`.
+    fn with_bits(number: Option<(Number, bool)>) -> Option<(Number, u64, bool)> {
+        number.map(|(number, is_whole)| (number, number.as_float().to_bits(), is_whole))
+    }
+
+    /// Asserts it and returns whether [`plain_number`] read `value`.
+    fn assert_read_the_same(value: &str) -> bool {
+        assert_eq!(
+            with_bits(leading_number(value)),
+            with_bits(any_leading_number(value)),
+            "{value:?}"
+        );
+
+        plain_number(value).is_some()
+    }
+
+    #[test]
+    fn leading_number_given_every_short_string_reads_it_like_any_number() {
+        let pieces = [
+            "0", "1", "9", "-", "+", ".", "e", "E", "x", " ", "\t", "\0", "/", ":", "é", "inf",
+            "nan",
+        ];
+        let strings = all_strings(&pieces, 4);
+
+        let plain = strings
+            .iter()
+            .filter(|value| assert_read_the_same(value))
+            .count();
+
+        assert!(plain > 200, "{plain}");
+        assert!(plain < strings.len() / 10, "{plain}");
+    }
+
+    #[test]
+    fn leading_number_given_numbers_of_any_length_reads_them_like_any_number() {
+        let mut plain = 0;
+        for digits in random_strings(&["0", "1", "2", "5", "7", "9", "00", "99"], 14, 20_000) {
+            for sign in ["", "-"] {
+                assert_read_the_same(&format!("{sign}{digits}"));
+                for point in 0..=digits.len() {
+                    let (integer, fraction) = digits.split_at(point);
+                    plain +=
+                        usize::from(assert_read_the_same(&format!("{sign}{integer}.{fraction}")));
+                }
+            }
+        }
+
+        assert!(plain > 100_000, "{plain}");
+    }
+
+    #[test]
+    fn leading_number_given_a_number_with_one_change_reads_it_like_any_number() {
+        for value in [
+            "0",
+            "-0",
+            "-0.0",
+            "123",
+            "-4567.89",
+            "999999999999999",
+            "9999999999999999",
+            "99999999999999.9",
+            "999999999999999.9",
+            "0.00000000000001",
+            "9007199254740993",
+            "9223372036854775807",
+            "9223372036854775808",
+            "-9223372036854775808",
+            "1e30",
+            "0x1A",
+        ] {
+            for changed in with_one_change(value) {
+                assert_read_the_same(&changed);
+            }
+        }
+    }
+
+    #[test]
+    fn plain_number_given_digits_and_a_point_returns_the_number() {
+        let cases = [
+            ("0", Some(Number::Int(0))),
+            ("-12", Some(Number::Int(-12))),
+            ("0012", Some(Number::Int(12))),
+            ("9999999999999999", Some(Number::Int(9_999_999_999_999_999))),
+            ("0.1", Some(Number::Float(0.1))),
+            ("-1235.72", Some(Number::Float(-1235.72))),
+            (
+                "99999999999999.9",
+                Some(Number::Float(99_999_999_999_999.9)),
+            ),
+            ("99999999999999999", None),
+            ("999999999999999.9", None),
+            ("", None),
+            ("-", None),
+            ("+1", None),
+            (".5", None),
+            ("5.", None),
+            ("1.2.3", None),
+            ("1e3", None),
+            (" 1", None),
+            ("1 ", None),
+            ("nil", None),
+        ];
+
+        for (value, expected) in cases {
+            assert_eq!(plain_number(value), expected, "{value}");
+        }
+    }
 
     #[test]
     fn int_cast_hexdec_given_more_digits_than_fit_in_an_i64_wraps_like_php() {
